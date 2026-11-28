@@ -3,8 +3,11 @@ name: Tests
 on:
   push:
     branches: [master]
+  # ui-batch: the review gate merges a UI PR into ui-batch, never into master
+  # (vibe-kit skills/review-gate/SKILL.md, step 7b), and the push guard keeps
+  # the merge box for a PR into ui-batch that has no checks.
   pull_request:
-    branches: [master]
+    branches: [master, ui-batch]
 
 # Five jobs fan out per run, so a burst of merges leaves several full sets of
 # them racing over commits that are already superseded. One run per ref at a
