@@ -393,3 +393,78 @@ describe('timingSafeEqualHex', () => {
     expect(timingSafeEqualHex(undefined, 'abcd')).toBe(false);
   });
 });
+
+// getBaseUrl() is the origin of every feed URL the server writes: the hosted
+// stableUrl in api/hosted/index.ts and [feedId].ts, the legacy-host 301, and the
+// magic-link fallback origin. It must be the canonical domain whatever host
+// served the request, so a preview deploy never bakes its *.vercel.app address
+// (or msp.podtards.com) into a feed that Podcast Index and apps keep.
+describe('getBaseUrl', () => {
+  const KEYS = ['CANONICAL_URL', 'VERCEL_ENV', 'VERCEL_URL'] as const;
+  const saved: Partial<Record<(typeof KEYS)[number], string>> = {};
+
+  beforeEach(() => {
+    for (const k of KEYS) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+
+  afterEach(() => {
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  it('defaults to https://musicsideproject.com when CANONICAL_URL is unset', async () => {
+    const { getBaseUrl } = await import('./feedUtils');
+    // The same origin buildHostedUrl() in src/utils/hostedFeed.ts defaults to.
+    expect(getBaseUrl()).toBe('https://musicsideproject.com');
+  });
+
+  it('treats an empty CANONICAL_URL as unset', async () => {
+    process.env.CANONICAL_URL = '';
+    const { getBaseUrl } = await import('./feedUtils');
+    expect(getBaseUrl()).toBe('https://musicsideproject.com');
+  });
+
+  it('returns CANONICAL_URL when it is set', async () => {
+    process.env.CANONICAL_URL = 'https://staging.example.com';
+    const { getBaseUrl } = await import('./feedUtils');
+    expect(getBaseUrl()).toBe('https://staging.example.com');
+  });
+
+  it('drops a trailing slash, so `${getBaseUrl()}/api/...` never has a double slash', async () => {
+    const { getBaseUrl } = await import('./feedUtils');
+    process.env.CANONICAL_URL = 'https://staging.example.com/';
+    expect(getBaseUrl()).toBe('https://staging.example.com');
+    expect(`${getBaseUrl()}/api/hosted/abc.xml`).toBe('https://staging.example.com/api/hosted/abc.xml');
+    process.env.CANONICAL_URL = 'https://example.com/msp/';
+    expect(getBaseUrl()).toBe('https://example.com/msp');
+  });
+
+  it('reads CANONICAL_URL on each call, not once at import', async () => {
+    const { getBaseUrl } = await import('./feedUtils');
+    expect(getBaseUrl()).toBe('https://musicsideproject.com');
+    process.env.CANONICAL_URL = 'https://staging.example.com';
+    expect(getBaseUrl()).toBe('https://staging.example.com');
+  });
+
+  it('ignores the deployment: a preview or production Vercel host never changes it', async () => {
+    const { getBaseUrl } = await import('./feedUtils');
+    process.env.VERCEL_ENV = 'preview';
+    process.env.VERCEL_URL = 'msp-2-0-git-some-branch-chadfs-projects.vercel.app';
+    expect(getBaseUrl()).toBe('https://musicsideproject.com');
+    process.env.VERCEL_ENV = 'production';
+    process.env.VERCEL_URL = 'msp-2-0-abc123-chadfs-projects.vercel.app';
+    expect(getBaseUrl()).toBe('https://musicsideproject.com');
+  });
+
+  it('gives an origin whose host the magic-link check can read', async () => {
+    const { getBaseUrl } = await import('./feedUtils');
+    expect(new URL(getBaseUrl()).host).toBe('musicsideproject.com');
+    process.env.CANONICAL_URL = 'https://staging.example.com/';
+    expect(new URL(getBaseUrl()).host).toBe('staging.example.com');
+  });
+});
