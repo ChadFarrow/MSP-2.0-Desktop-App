@@ -76,6 +76,42 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - Before a UI PR, test it in a real browser and say in the body what you did and didn't verify.
 - Check `gh issue list` for requests and bugs.
 
+## Review gate
+
+**`checks.sh` gates every agent merge** (vibe-kit skill `review-gate`; the gate runs the copy on `master`): node_modules against the lockfile, `tsc -b --force`, `vite build` into a temp folder, `vitest run`, `eslint .`, with the network blocked on macOS; about 10 s. It leaves out the live corpus test (`MSP_FEED_CORPUS`), `npm audit` and any browser run (rule 10). `ci.yml` has no branch filter, so CI also runs on PRs into `ui-batch`.
+
+`route.mjs` reads this block from `master` only, on top of vibe-kit's path-word defaults (which already send `api/`, every `*feed*`, `*xml*`, `*nostr*`, `*sign*`, `*auth*`, `*session*`, `*podping*`, `*fetch*` path, `vercel.json`, `vite.config.ts` and the lockfile to security, and every `.tsx`/`.css` to ui and ux). `ui`/`ux` send the PR to `ui-batch`, so keep them narrow. There is no key that takes a path out of security: a doc named `nostr.md` or `api-security.md` gets reviewer-security.
+
+```review-routes
+{
+  "security": [
+    "src/App.tsx",
+    "src/components/Editor/Editor.tsx",
+    "src/components/modals/{SaveModal,ImportModal}.tsx",
+    "src/components/Editor/PublisherEditor/{PublishSection,DownloadCatalogSection,PublisherValueSection}.tsx",
+    "src/components/{RecipientsList,AddRecipientSelect}.tsx",
+    "src/components/admin/**",
+    "src/pages/{ChartsPage,VerifyMagicLink}.tsx",
+    "src/utils/{blossom,nsite,storage,valueValidation,addressUtils,urlValidation,regenerateGuids,listing,alternateEnclosure,audioUtils,mediaProbe,linkCheck}.ts",
+    "src/utils/publisher*.ts",
+    "tools/**"
+  ],
+  "ui": ["public/manifest.json"],
+  "ux": ["src/data/fieldInfo.ts", "public/info.md"],
+  "notUi": ["src/store/feedStore.tsx", "src/store/nostrStore.tsx"]
+}
+```
+
+**Hot spots: a fixed bug that came back.** A diff that touches one keeps its pin, or adds one where there is none.
+- An import → re-save deletes what the parser does not model: 2092f1b, #103, #155, e7b20f6, f75af77, 6650b3d. Pins: `src/utils/feedCorpus.roundTrip.test.ts` and its snapshot, `xmlParser.test.ts`, `xmlGenerator.test.ts`.
+- A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pin: `hostedFeed.test.ts` tests `buildHostedUrl()` only; no test pins a call site.
+- A save path that does not refresh `lastBuildDate`: 22730fc, b47e691, 244d264 ("remaining paths"). No pin: each path sets it by hand.
+- A podping without the feed's `medium`: 67e52f4, then ac31cbe a day later (the toolbar Podping button). Pins: `api/pubnotify.test.ts` (`medium=music`); the client trigger paths have none.
+- A save that overwrites another hosted feed: 65602b3 (a create over an existing feed), 63584a4 (stale pending credentials after New). Pins: `api/hosted/index-create-guard.test.ts` (the 409), `api/hosted/feedId-takeover.test.ts`; the client side has none.
+- An `InfoIcon` tooltip off screen on a phone: 3b35e76, 912a22c, a4c85b9, 197b792, c68292c. No pin: check it in the phone screenshot.
+
+**UI job screenshots** (`UI: yes`): start `./node_modules/.bin/vite --host 127.0.0.1 --port <5100–5199> --strictPort` (sandbox: 4000–4099), then `node tools/review-screens.mjs --url http://127.0.0.1:<port> --out <job>/round-<N>/screens 'name|/path|what changed' [--setup <file.js>] [--target <css>] [--light]`. It saves `<name>-phone.png` (390×844, CDP `mobile: true`), `<name>-desktop.png` and `notes.md`, fails every non-GET request to `/api` (the dev server proxies it to production), and quits and deletes its muted Chrome. Stop the server after. → `docs/claude/browser-testing.md` ("Review gate screenshots").
+
 ## Desktop App fork
 
 [MSP-2.0-Desktop-App](https://github.com/ChadFarrow/MSP-2.0-Desktop-App) is a Tauri fork. A push to `master` dispatches its **Sync from Web Repo** job (`.github/workflows/notify-desktop.yml` here; pushes that touch only `**.md` or `docs/**` are skipped and wait for the fork's daily 06:00 UTC run). The job merges web `master`, opens a PR with auto-merge, and every merge to the fork's `master` publishes a release to app users. **Read `docs/claude/desktop-fork.md` before changing a file the fork has diverged on, bumping a dependency, or repairing a sync.** The rules that bite most:
@@ -137,6 +173,6 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/nostr.md` — event kinds, relays, signer and NIP-46 rules.
 - `docs/claude/boosts-and-charts.md` — boost ingest, the derived store, the Helipad importer and the private chart.
 - `docs/claude/desktop-fork.md` — the fork's sync, diverged files, port and reconcile recipes, stacked-PR repair.
-- `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks.
+- `docs/claude/browser-testing.md` — driving the dev server in Chrome, handles, phone layout checks, review gate screenshots.
 - `docs/rss-nostr-music-crossref.md` — field mapping between RSS and Nostr music events.
 - `docs/superpowers/specs/`, `docs/superpowers/plans/` — design and plan documents for larger features.
