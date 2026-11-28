@@ -104,7 +104,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 
 **Hot spots: a fixed bug that came back.** A diff that touches one keeps its pin, or adds one where there is none.
 - An import → re-save deletes what the parser does not model: 2092f1b, #103, #155, e7b20f6, f75af77, 6650b3d. Pins: `src/utils/feedCorpus.roundTrip.test.ts` and its snapshot, `xmlParser.test.ts`, `xmlGenerator.test.ts`.
-- A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pin: `hostedFeed.test.ts` tests `buildHostedUrl()` only; no test pins a call site.
+- A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pins: `hostedFeed.test.ts` (`buildHostedUrl()`) and `api/_utils/feedUtils.test.ts` (`getBaseUrl()`) test the helpers only; no test pins a call site.
 - A save path that does not refresh `lastBuildDate`: 22730fc, b47e691, 244d264 ("remaining paths"). No pin: each path sets it by hand.
 - A podping without the feed's `medium`: 67e52f4, then ac31cbe a day later (the toolbar Podping button). Pins: `api/pubnotify.test.ts` (`medium=music`); the client trigger paths have none.
 - A save that overwrites another hosted feed: 65602b3 (a create over an existing feed), 63584a4 (stale pending credentials after New). Pins: `api/hosted/index-create-guard.test.ts` (the 409), `api/hosted/feedId-takeover.test.ts`; the client side has none.
