@@ -156,8 +156,8 @@ The reverse case now exists too: desktop sets `'react-hooks/set-state-in-effect'
 }
 ```
 
-**Hot spots: a fixed bug that came back.** A diff that touches one keeps its pin, or adds one where there is none. The web repo's list (MSP-2.0 `CLAUDE.md`, "Review gate") covers the shared code; these are the fork's own:
-- A plain `fetch('/api/…')` or a `window.location.origin` that works on the web and fails in the packaged app (no same-origin `/api`; the origin is the webview's): 0353006, ff7c9e4, 3878ef3. No pin: grep `fetch('/api` (stragglers remain in `emailSession.ts`, `adminAuth.ts`, `ChartsPage.tsx`).
+**Hot spots: places this fork broke before.** A diff that touches one keeps its pin, or adds one where there is none. The web repo's list (MSP-2.0 `CLAUDE.md`, "Review gate") covers the shared code; these are the fork's own:
+- A plain `fetch('/api/…')` or a `window.location.origin` that works on the web and fails in the packaged app (no same-origin `/api`; the origin is the webview's): 0353006, ff7c9e4, 3878ef3. No pin: see "`apiFetch`, not `fetch`" under Key Patterns for the grep and the stragglers.
 - A sync that drops desktop wiring and still builds: fed59a4 (`ExperimentalProvider`), the `isTauri()` bypass in `AdminPage.tsx` (MSP-2.0#116), fcc6cf4 (email auth half-landed). Pins: Build and E2E catch the half-landed case; nothing catches a silent drop.
 - A Tauri permission missing from `src-tauri/capabilities/default.json`: c09d1e2 (the updater ACL). No pin: only the packaged app shows it.
 - `@tauri-apps/*` npm packages ahead of their crates: 9b2a088. Pin: `checks.sh` step `tauri-versions`.
@@ -373,7 +373,7 @@ The Save Modal's help (info icon) panel mirrors these descriptions — keep both
 
 **Reachability guard.** Every path that hands a URL to Podcast Index or Podping (`pisubmit`, `pubnotify`, `podping`) runs `guardFeedSubmission` first, and the matching UI (`SaveModal`, `PodpingModal`, `CatalogFeedsSection`, `DownloadCatalogSection`, `Editor`) checks `verifyFeedUrl` before submitting. A refusal is advisory: it arms a latch so a second click sends `force: 1` and the button reads "Submit anyway". The point is to stop reporting success for a feed crawlers can't fetch — PI keeps such an entry forever as a permanently blank record.
 
-**`apiFetch`, not `fetch`.** A packaged Tauri build has no same-origin `/api`, so every API call must go through `apiFetch` (`src/utils/api.ts`). Upstream writes plain `fetch('/api/…')`, so each sync re-introduces calls that work on the web and silently fail in the desktop app — converting them is part of reconciling any sync that touches a file with an API call. Several stragglers remain (`src/utils/emailSession.ts`, `PublisherFeedReminderSection.tsx`, `Editor.tsx`); grep `fetch('/api` before assuming a feature works on desktop.
+**`apiFetch`, not `fetch`.** A packaged Tauri build has no same-origin `/api`, so every API call must go through `apiFetch` (`src/utils/api.ts`). Upstream writes plain `fetch('/api/…')`, so each sync re-introduces calls that work on the web and silently fail in the desktop app — converting them is part of reconciling any sync that touches a file with an API call. Several stragglers remain (Nov 2026: `emailSession.ts`, `adminAuth.ts`, `publisherLookup.ts`, `verifyFeedUrl.ts`, `PublisherFeedReminderSection.tsx`, `ChartsPage.tsx`); grep ``fetch(['`]/api`` (both quote styles) before assuming a feature works on desktop.
 
 ## Boundaries
 
