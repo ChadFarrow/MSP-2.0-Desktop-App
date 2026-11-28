@@ -104,7 +104,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 
 **Hot spots: a fixed bug that came back.** A diff that touches one keeps its pin, or adds one where there is none.
 - An import → re-save deletes what the parser does not model: 2092f1b, #103, #155, e7b20f6, f75af77, 6650b3d. Pins: `src/utils/feedCorpus.roundTrip.test.ts` and its snapshot, `xmlParser.test.ts`, `xmlGenerator.test.ts`.
-- A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pins: `hostedFeed.test.ts` (`buildHostedUrl()`) and `api/_utils/feedUtils.test.ts` (`getBaseUrl()`) test the helpers only; no test pins a call site.
+- A feed URL built from the page's host instead of the canonical domain: b3a9786, f239f6f, #81 (3324050), #164 (1e7a277). Pins: `hostedFeed.test.ts` (`buildHostedUrl()`), `api/_utils/feedUtils.test.ts` (`getBaseUrl()`), `src/utils/blossom.test.ts` (the Blossom stable URL, through both upload functions); no test pins the other call sites.
 - A save path that does not refresh `lastBuildDate`: 22730fc, b47e691, 244d264 ("remaining paths"). No pin: each path sets it by hand.
 - A podping without the feed's `medium`: 67e52f4, then ac31cbe a day later (the toolbar Podping button). Pins: `api/pubnotify.test.ts` (`medium=music`); the client trigger paths have none.
 - A save that overwrites another hosted feed: 65602b3 (a create over an existing feed), 63584a4 (stale pending credentials after New). Pins: `api/hosted/index-create-guard.test.ts` (the 409), `api/hosted/feedId-takeover.test.ts`; the client side has none.
@@ -137,7 +137,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 
 ## Rules that span the codebase
 
-- **Feed URLs MSP writes use the canonical domain**: `buildHostedUrl()` (`src/utils/hostedFeed.ts`) on the client and `getBaseUrl()` (`api/_utils/feedUtils.ts`) on the server — never `window.location.origin` and never the request host. The origin is right only for the NIP-98 `u` tag, which must name the URL the request goes to.
+- **Feed URLs MSP writes use the canonical domain**: `buildHostedUrl()` (`src/utils/hostedFeed.ts`) and, for the Blossom pointer, `buildStableFeedUrl()` (`src/utils/blossom.ts`) on the client, and `getBaseUrl()` (`api/_utils/feedUtils.ts`) on the server — never `window.location.origin` and never the request host. The origin is right only for the NIP-98 `u` tag, which must name the URL the request goes to.
 - **A hosted feed with no `.meta.json` is a refusal (409), never a migration path**: the meta blob holds the only credential, and the `feedId` is the public `podcastGuid`.
 - **Any "duplicate this feed" path goes through `regenerateAlbumGuids()`** (or `handleImport`'s `regenerateGuids` flag), so a copy never reuses another feed's track `<guid>`s.
 - **Feed XML: an element is either modelled or passed through, never both.** A key added to `KNOWN_CHANNEL_KEYS`/`KNOWN_ITEM_KEYS` without parsing it is deleted on save; an element both passed through and generated is written twice. Values stay strings (`createFeedXmlParser()` is the one parser configuration). `escapeXml` goes on every interpolation, attributes included.

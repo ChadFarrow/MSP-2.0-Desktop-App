@@ -15,6 +15,22 @@ const FILE_METADATA_KIND = 1063;
 const CLIENT_TAG = 'MSP 2.0';
 
 /**
+ * The stable URL of a feed saved to Blossom: MSP's /api/feed pointer, which
+ * serves the newest NIP-94 event for that npub and feed GUID. Always on the
+ * canonical domain (VITE_CANONICAL_URL, else musicsideproject.com), as
+ * buildHostedUrl() is, so a save on new.musicsideproject.com, a preview deploy,
+ * localhost or the desktop app never hands out a URL on that host — the Save
+ * modal shows it and pre-fills it for Podcast Index and podping. The path is
+ * unchanged, and /api/feed answers on every MSP host, so URLs made before this
+ * still work. Not imported from hostedFeed.ts: the Desktop App forks that file,
+ * and not this one.
+ */
+export function buildStableFeedUrl(npub: string, feedGuid: string): string {
+  const base = (import.meta.env.VITE_CANONICAL_URL || 'https://musicsideproject.com').replace(/\/$/, '');
+  return `${base}/api/feed/${npub}/${feedGuid}.xml`;
+}
+
+/**
  * Calculate SHA256 hash of content
  */
 async function sha256Hash(content: string): Promise<string> {
@@ -170,7 +186,7 @@ export async function uploadToBlossom(
     let stableUrl: string | undefined;
     if (metadataResult.success) {
       const npub = hexToNpub(pubkey);
-      stableUrl = `${window.location.origin}/api/feed/${npub}/${album.podcastGuid}.xml`;
+      stableUrl = buildStableFeedUrl(npub, album.podcastGuid);
     }
 
     return {
@@ -265,7 +281,7 @@ export async function uploadFeedToBlossom(
     let stableUrl: string | undefined;
     if (metadataResult.success) {
       const npub = hexToNpub(pubkey);
-      stableUrl = `${window.location.origin}/api/feed/${npub}/${feedGuid}.xml`;
+      stableUrl = buildStableFeedUrl(npub, feedGuid);
     }
 
     return {
