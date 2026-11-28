@@ -32,6 +32,7 @@ jobs:
         run: |
           UPSTREAM_COMMITS=$(git rev-list master..upstream/master --count)
           echo "new_commits=$UPSTREAM_COMMITS" >> $GITHUB_OUTPUT
+          echo "fork_head=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       - name: Merge upstream changes
         if: steps.check.outputs.new_commits != '0'
@@ -87,6 +88,42 @@ jobs:
           rm -f .github/workflows/ci.yml
           git add -A
 
+      # These files belong to this fork, so a sync never changes them. The
+      # review gate runs checks.sh from master (this copy adds the Tauri steps
+      # the web repo has none of), and route.mjs reads the review-routes block
+      # in this CLAUDE.md. A conflict already keeps the fork's copy, but an
+      # upstream hunk can also merge CLEANLY into a diverged file: web CLAUDE.md
+      # hunks did in ad7c143 and c88ff4c. So restore the fork's copy after every
+      # merge; a path the fork does not have stays absent. An upstream change
+      # to one of them reaches the fork only by a hand port, and the PR body
+      # names each file upstream changed.
+      - name: Keep fork-owned files
+        if: steps.check.outputs.new_commits != '0'
+        id: owned
+        env:
+          FORK_HEAD: ${{ steps.check.outputs.fork_head }}
+        run: |
+          FORK_OWNED="checks.sh CLAUDE.md"
+          BASE=$(git merge-base "$FORK_HEAD" upstream/master)
+          CHANGED=$(git diff --name-only "$BASE" upstream/master -- $FORK_OWNED)
+          for f in $FORK_OWNED; do
+            if git cat-file -e "$FORK_HEAD:$f" 2>/dev/null; then
+              git checkout "$FORK_HEAD" -- "$f"
+            else
+              git rm -q -f --ignore-unmatch -- "$f"
+            fi
+          done
+          git add -A
+          if ! git diff --cached --quiet "$FORK_HEAD" -- $FORK_OWNED; then
+            echo "::error::fork-owned files still differ from master after the restore"
+            exit 1
+          fi
+          {
+            echo "changed<<EOF"
+            echo "$CHANGED"
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+
       - name: Build PR body
         if: steps.check.outputs.new_commits != '0'
         id: pr_body
@@ -94,6 +131,7 @@ jobs:
           CONFLICTS: ${{ steps.merge.outputs.conflicts }}
           CONFLICTING_FILES: ${{ steps.merge.outputs.conflicting_files }}
           NEW_COMMITS: ${{ steps.check.outputs.new_commits }}
+          OWNED_CHANGED: ${{ steps.owned.outputs.changed }}
         run: |
           {
             echo "body<<EOF"
@@ -109,6 +147,14 @@ jobs:
               echo "These files have desktop-specific changes. Review whether any upstream updates to these files need to be manually incorporated."
             else
               echo "✅ No merge conflicts."
+            fi
+            if [ -n "$OWNED_CHANGED" ]; then
+              echo ""
+              echo "🔒 **Upstream changed fork-owned files (kept the fork's copy):**"
+              echo "\`\`\`"
+              echo "$OWNED_CHANGED"
+              echo "\`\`\`"
+              echo "The review gate's checks.sh and review-routes block live in these files, so the sync never changes them. Port anything this fork needs by hand."
             fi
             echo "EOF"
           } >> $GITHUB_OUTPUT

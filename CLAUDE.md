@@ -71,7 +71,7 @@ Unit tests use Vitest, configured in `vitest.config.ts` as **three projects**: `
 E2E tests are in `e2e/` and run Playwright against Chrome at multiple viewports (desktop, tablet 1024px, mobile 768px, mobile 480px). Config in `playwright.config.ts`.
 
 ### CI/CD
-Push to `master` or PR triggers five parallel GitHub Actions jobs: unit tests, E2E tests, lint, a blocking dependency audit (`npm audit --omit=dev --audit-level=high` — dev-only transitives don't gate CI, shipped deps do), and **Build**.
+Push to `master`, or a PR into `master` or `ui-batch` (the review gate's UI batch), triggers five parallel GitHub Actions jobs: unit tests, E2E tests, lint, a blocking dependency audit (`npm audit --omit=dev --audit-level=high` — dev-only transitives don't gate CI, shipped deps do), and **Build**.
 
 **The five jobs run on `ubuntu-24.04`, pinned.** In November 2026 `ubuntu-latest` became Ubuntu 26.04, and the lockfile's Playwright (1.60.0) refuses it — *"Playwright does not support chromium on ubuntu26.04-x64"* — so E2E failed at "Install Playwright browsers" on every PR. Playwright 1.65 supports 26.04; unpin after the lockfile moves to it. The `ubuntu-latest` jobs in `release.yml` (`prepare`, `upload-updater-json`) and `sync-upstream.yml` only run shell, `git`, `gh` and `jq`, which the 26.04 image has, so they were left alone.
 
@@ -86,7 +86,7 @@ Every push to `master` also triggers cross-platform release builds (macOS arm64/
 
 The sync workflow (`sync-upstream.yml`) fetches changes from the [web repo](https://github.com/ChadFarrow/MSP-2.0) and opens a PR via `peter-evans/create-pull-request`. It runs on a daily schedule (6 AM UTC), on manual dispatch (`gh workflow run sync-upstream.yml`), **and on every push to web `master`** (the web repo's `notify-desktop.yml` fires a `repository_dispatch: web-repo-updated`). So a web update auto-builds the desktop app end to end: web push → sync PR → CI → auto-merge → `release.yml` builds a release.
 
-The sync workflow also deletes the web repo's own workflows from the merge: `notify-desktop.yml` (it would fire this sync at itself) and `ci.yml` (its `verify` job duplicates `test.yml`, under a check name branch protection doesn't gate on).
+The sync workflow also deletes the web repo's own workflows from the merge: `notify-desktop.yml` (it would fire this sync at itself) and `ci.yml` (its `verify` job duplicates `test.yml`, under a check name branch protection doesn't gate on). Then it restores the **fork-owned files**, `checks.sh` and this `CLAUDE.md`, to `master`'s copy ("Keep fork-owned files"), so no upstream hunk lands in them even when it merges cleanly, and lists any upstream change to them in the PR body (see "Review gate").
 
 **The conflict resolver runs per-path, not as one `xargs`** — and that matters. Deleting `ci.yml` here while upstream keeps editing it makes a **modify/delete** conflict, which has no stage-2 ("ours") blob, so `git checkout --ours` fails with *"does not have our version"*. Under `bash -e` that single error used to abort the whole pass **before resolving any of the other conflicts**, and the sync produced no PR at all (Aug 2026, MSP-2.0#116: 11 conflicts, 10 of them routine, all left unmerged). The resolver now tests `git show :2:<path>` per file and `git rm`s the ones with no our-side version — for a path this fork deletes, staying deleted *is* our version. Any future path the fork deletes is covered by the same branch.
 
@@ -116,6 +116,55 @@ That gate is only as good as the required-checks list. It was `["Lint"]` alone u
 The reverse case now exists too: desktop sets `'react-hooks/set-state-in-effect': 'off'` in `eslint.config.js`, so upstream's `// eslint-disable-next-line react-hooks/set-state-in-effect` comments arrive **dead** and lint reports them as *"Unused eslint-disable directive"* warnings (currently 2, in `InfoIcon.tsx` and `PublisherEditor/PublishSection.tsx`). `eslint .` exits 0 on warnings so CI stays green, but the standing goal is 0 errors **and** 0 warnings. The durable fix is dropping desktop's rule override now that upstream annotates the call sites — not deleting the directives, which the next sync would restore.
 
 **This repo's lockfile resolves differently from the web repo's**: it has diverged, and a sync that conflicts on it keeps desktop's copy. The same `^` range can land on a newer version here: `@noble/secp256k1` `^3.0.0` is 3.1.0 here and 3.0.0 upstream, and 3.1 calls every hash hook as `fn(a, b)`. The `sha256` hook in `api/_utils/adminAuth.ts` threw on the trailing `undefined`, so `schnorr.verify` reported every NIP-98 signature as invalid — two `parseChartAuthHeader` tests failed only here, from #74 until #78 brought in the fix from MSP-2.0#158. When a synced test fails here but passes upstream, compare versions first (`npm ls <pkg>` here against the web lockfile). The bug is usually upstream's, so fix it there and let it sync.
+
+## Review gate
+
+**`checks.sh` gates every agent merge** (vibe-kit skill `review-gate`, workspace rule 7; the gate runs the copy on `master`, in the PR's worktree). It runs the web repo's five steps — node_modules against the lockfile, `tsc -b --force`, `vite build` into a temp folder, `vitest run` (all three projects), `eslint .` — then the Tauri side, which CI has none of: each `@tauri-apps/api` and `@tauri-apps/plugin-*` against its crate in `src-tauri/Cargo.lock` (major.minor, what `tauri build` refuses), the Rust toolchain and the host's crates already downloaded (`--locked --offline`), `cargo clippy --all-targets -- -D warnings` (allowing only `uninlined_format_args` and `redundant_closure`, which master has 47 of) and `cargo test`. The network is blocked on macOS. About 15 s warm; the first run in a new worktree adds ~40 s and 1.5 GB in `src-tauri/target/checks` (debug info off, kept apart from `tauri dev`'s `target/debug`). It leaves out the live corpus test, `npm audit` and Playwright E2E (CI jobs the merge waits for), the `custom-protocol` release build, bundling and signing (`release.yml`, after the merge), and any browser or app run (rule 10).
+
+- **Once per clone: `gh repo set-default ChadFarrow/MSP-2.0-Desktop-App`.** With no default, gh picks the `upstream` remote (the web repo) over `origin`, so `job.mjs create` (a bare `gh repo view`) and every bare `gh pr …` of the skill reach MSP-2.0, which has PRs with the same numbers. Check with `gh repo view --json nameWithOwner`. The setting lives in `.git/config`, so worktrees share it. Still pass `-R ChadFarrow/MSP-2.0-Desktop-App` to `gh pr create`.
+- **`checks.sh` and this `CLAUDE.md` are fork-owned**: the sync restores both (see CI/CD). Port a web `checks.sh` change by hand; steps 1–5 are copies of the web repo's. `tools/review-screens.mjs` stays shared and byte-identical: it works here unchanged.
+- **New crates need one fetch with the network.** When `Cargo.lock` gains a crate, `rust-deps` fails and prints `(cd src-tauri && cargo fetch --locked --target <host>)`. A Linux machine also needs the Tauri system libraries; `rust-deps` names the apt packages.
+- **A merge that changes `checks.sh` ships a release** (`release.yml` path-ignores only root `*.md`, `example-feed.xml` and `sync-upstream.yml`). Let the previous Build & Release finish first.
+
+`route.mjs` reads this block from `master` only, on top of vibe-kit's path-word defaults (which already send `api/`, every `*feed*`, `*xml*`, `*nostr*`, `*key*`, `*sign*`, `*auth*`, `*session*`, `*podping*`, `*fetch*` path, `.github/workflows/`, `vite.config.ts` and `package-lock.json` to security, and every `.tsx`/`.css`/image to ui and ux). No default rule matches anything under `src-tauri/` (`Cargo.toml` and `Cargo.lock` only set the `deps` flag), so the block names the Rust side, the capabilities, the config with its CSP and updater key, and the TypeScript that calls into Tauri. `ui`/`ux` send the PR to `ui-batch`, so keep them narrow. There is no key that takes a path out of security.
+
+```review-routes
+{
+  "security": [
+    "src-tauri/src/**",
+    "src-tauri/capabilities/**",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/Cargo.{toml,lock}",
+    "src-tauri/build.rs",
+    "src/utils/{api,tauriBlossom,tauriNostr,desktopStorage,localFeedStorage,backup,openUrl,updater}.ts",
+    "src/components/modals/{UpdateModal,KeyStorageModal,NostrConnectModal,PodcastIndexModal}.tsx",
+    "src/components/{BlossomManager,LocalFeedsManager,FeedSidebar}.tsx",
+    "src/App.tsx",
+    "src/components/Editor/{Editor,TracksSection}.tsx",
+    "src/components/modals/{SaveModal,ImportModal}.tsx",
+    "src/components/Editor/PublisherEditor/{PublishSection,DownloadCatalogSection,PublisherValueSection}.tsx",
+    "src/components/{RecipientsList,AddRecipientSelect}.tsx",
+    "src/components/admin/**",
+    "src/pages/{ChartsPage,VerifyMagicLink}.tsx",
+    "src/utils/{blossom,nsite,storage,valueValidation,addressUtils,urlValidation,regenerateGuids,listing,alternateEnclosure,audioUtils,mediaProbe,linkCheck}.ts",
+    "src/utils/publisher*.ts",
+    "tools/**"
+  ],
+  "ui": ["public/manifest.json"],
+  "ux": ["src/data/fieldInfo.ts", "public/info.md"],
+  "notUi": ["src/store/feedStore.tsx", "src/store/nostrStore.tsx"]
+}
+```
+
+**Hot spots: places this fork broke before.** A diff that touches one keeps its pin, or adds one where there is none. The web repo's list (MSP-2.0 `CLAUDE.md`, "Review gate") covers the shared code; these are the fork's own:
+- A plain `fetch('/api/…')` or a `window.location.origin` that works on the web and fails in the packaged app (no same-origin `/api`; the origin is the webview's): 0353006, ff7c9e4, 3878ef3. No pin: see "`apiFetch`, not `fetch`" under Key Patterns for the grep and the stragglers.
+- A sync that drops desktop wiring and still builds: fed59a4 (`ExperimentalProvider`), the `isTauri()` bypass in `AdminPage.tsx` (MSP-2.0#116), fcc6cf4 (email auth half-landed). Pins: Build and E2E catch the half-landed case; nothing catches a silent drop.
+- A Tauri permission missing from `src-tauri/capabilities/default.json`: c09d1e2 (the updater ACL). No pin: only the packaged app shows it.
+- `@tauri-apps/*` npm packages ahead of their crates: 9b2a088. Pin: `checks.sh` step `tauri-versions`.
+- The updater: 7f38d4c (public key), 6684a7d (`latest.json` race), 3967d58 (Linux `.deb`). Pin: `src/utils/updater.test.ts` for the client; the release side has none.
+- The Tauri origins in the CORS allowlist (`tauri://localhost`, `http://tauri.localhost`): c7c7b97. Pin: `api/_utils/cors.test.ts`.
+
+**UI job screenshots** (`UI: yes`): start `./node_modules/.bin/vite --host 127.0.0.1 --port <5100–5199> --strictPort` (sandbox: 4000–4099), then `node tools/review-screens.mjs --url http://127.0.0.1:<port> --out <job>/round-<N>/screens 'name|/path|what changed' [--setup <file.js>] [--target <css>] [--light]`. It saves `<name>-phone.png` (390×844, CDP `mobile: true`), `<name>-desktop.png` and `notes.md`, fails every non-GET request to `/api` (the dev server proxies it to production), and quits and deletes its muted Chrome. Stop the server after. → `docs/claude/browser-testing.md` ("Review gate screenshots"). **The screenshots show the browser build only**: `isTauri()` is false in Chrome, so the feed sidebar and its header toggle, the update modal, key storage, local feed storage and the Rust-backed Nostr and Blossom paths never render. For a change there, say so in `screens/notes.md`, and record the `npm run tauri:dev` check in the job's `notes.md` (rule 10); the Tauri webview has no CDP. Do not stub `window.__TAURI__`: its `invoke()` calls have no Rust side in Chrome, so the shots would show error states.
 
 ## Deployment
 
@@ -324,7 +373,7 @@ The Save Modal's help (info icon) panel mirrors these descriptions — keep both
 
 **Reachability guard.** Every path that hands a URL to Podcast Index or Podping (`pisubmit`, `pubnotify`, `podping`) runs `guardFeedSubmission` first, and the matching UI (`SaveModal`, `PodpingModal`, `CatalogFeedsSection`, `DownloadCatalogSection`, `Editor`) checks `verifyFeedUrl` before submitting. A refusal is advisory: it arms a latch so a second click sends `force: 1` and the button reads "Submit anyway". The point is to stop reporting success for a feed crawlers can't fetch — PI keeps such an entry forever as a permanently blank record.
 
-**`apiFetch`, not `fetch`.** A packaged Tauri build has no same-origin `/api`, so every API call must go through `apiFetch` (`src/utils/api.ts`). Upstream writes plain `fetch('/api/…')`, so each sync re-introduces calls that work on the web and silently fail in the desktop app — converting them is part of reconciling any sync that touches a file with an API call. Several stragglers remain (`src/utils/emailSession.ts`, `PublisherFeedReminderSection.tsx`, `Editor.tsx`); grep `fetch('/api` before assuming a feature works on desktop.
+**`apiFetch`, not `fetch`.** A packaged Tauri build has no same-origin `/api`, so every API call must go through `apiFetch` (`src/utils/api.ts`). Upstream writes plain `fetch('/api/…')`, so each sync re-introduces calls that work on the web and silently fail in the desktop app — converting them is part of reconciling any sync that touches a file with an API call. Several stragglers remain (Nov 2026: `emailSession.ts`, `adminAuth.ts`, `publisherLookup.ts`, `verifyFeedUrl.ts`, `PublisherFeedReminderSection.tsx`, `ChartsPage.tsx`); grep ``fetch(['`]/api`` (both quote styles) before assuming a feature works on desktop.
 
 ## Boundaries
 
