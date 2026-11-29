@@ -78,7 +78,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 
 ## Review gate
 
-**`checks.sh` gates every agent merge** (vibe-kit skill `review-gate`; the gate runs the copy on `master`): node_modules against the lockfile, `tsc -b --force`, `vite build` into a temp folder, `vitest run`, `eslint .`, with the network blocked on macOS; about 10 s. It leaves out the live corpus test (`MSP_FEED_CORPUS`), `npm audit` and any browser run (rule 10). `ci.yml` has no branch filter, so CI also runs on PRs into `ui-batch`.
+**`checks.sh` gates every agent merge** (vibe-kit skill `review-gate`; the gate runs the copy on `master`): node_modules against the lockfile, `tsc -b --force`, `vite build` into a temp folder, `vitest run`, `eslint .`, with the network and DNS blocked on macOS (`sandbox-exec`, localhost only) and a `net` step that proves a lookup and an outbound connect fail; about 10 s. Linux blocks nothing, and the summary says so. A test that needs a real host name fails there on a Mac: mock `node:dns/promises` or use an IP literal, never allow DNS. It leaves out the live corpus test (`MSP_FEED_CORPUS`), `npm audit` and any browser run (rule 10). `ci.yml` has no branch filter, so CI also runs on PRs into `ui-batch`.
 
 `route.mjs` reads this block from `master` only, on top of vibe-kit's path-word defaults (which already send `api/`, every `*feed*`, `*xml*`, `*nostr*`, `*sign*`, `*auth*`, `*session*`, `*podping*`, `*fetch*` path, `vercel.json`, `vite.config.ts` and the lockfile to security, and every `.tsx`/`.css` to ui and ux). `ui`/`ux` send the PR to `ui-batch`, so keep them narrow. There is no key that takes a path out of security: a doc named `nostr.md` or `api-security.md` gets reviewer-security.
 
