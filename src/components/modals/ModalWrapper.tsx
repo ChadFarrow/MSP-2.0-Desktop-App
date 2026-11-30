@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import type { ReactNode } from 'react';
 
 interface ModalWrapperProps {
@@ -20,6 +20,9 @@ export function ModalWrapper({
   className = '',
   style = {}
 }: ModalWrapperProps) {
+  // Names the dialog for screen readers (aria-labelledby on .modal).
+  const titleId = useId();
+
   // Handle Escape key
   useEffect(() => {
     if (!isOpen) return;
@@ -40,11 +43,14 @@ export function ModalWrapper({
     <div className="modal-overlay" onClick={onClose} style={style}>
       <div
         className={`modal ${className}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={e => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h2>{title}</h2>
-          <button className="btn btn-icon" onClick={onClose}>&#10005;</button>
+          <h2 id={titleId}>{title}</h2>
+          <button className="btn btn-icon" onClick={onClose} aria-label="Close">&#10005;</button>
         </div>
         <div className="modal-content">
           {children}

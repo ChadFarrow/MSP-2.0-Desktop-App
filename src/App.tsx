@@ -21,6 +21,8 @@ import { PodpingModal } from './components/modals/PodpingModal';
 import { InfoModal } from './components/modals/InfoModal';
 import { NostrConnectModal } from './components/modals/NostrConnectModal';
 import { NewFeedChoiceModal } from './components/modals/NewFeedChoiceModal';
+import { WelcomeModal } from './components/modals/WelcomeModal';
+import { TUTORIAL_VIDEO_URL } from './data/tutorial';
 import { BetaBanner } from './components/BetaBanner';
 import { Editor } from './components/Editor/Editor';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
@@ -343,6 +345,15 @@ function AppContent() {
                   </button>
                   <a
                     className="dropdown-item"
+                    href={TUTORIAL_VIDEO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowDropdown(false)}
+                  >
+                    🎬 MSP 2.0 Tutorial
+                  </a>
+                  <a
+                    className="dropdown-item"
                     href="https://podtards.com/bae35f5f42e952ff9e3f9fa0fc4c6c0de179cce6a6e08dd1f4cc19d9b2120dfe.mp4"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -549,6 +560,8 @@ function AppContent() {
         onUseTemplate={handleUseTemplate}
         onCancel={() => setShowNewFeedChoiceModal(false)}
       />
+
+      <WelcomeModal />
     </>
   );
 }
