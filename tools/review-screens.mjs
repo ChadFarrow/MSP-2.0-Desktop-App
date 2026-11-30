@@ -9,7 +9,7 @@
 //     --out <job>/round-<N>/screens \
 //     'editor|/|Album editor: the new field under Album Info' \
 //     ['charts|/charts|...' ...] [--setup <file.js>] [--target '<css>'] \
-//     [--light] [--full]
+//     [--light] [--full] [--welcome]
 //
 // Each page is `name|path|what changed` (the third part is required: the
 // reviewers read it in notes.md). For each page it saves
@@ -27,6 +27,11 @@
 // with other page names into the same --out: notes.md is appended. `--target`
 // scrolls the first match into view before each shot and measures every match.
 // --full shoots the whole page height instead of the viewport.
+//
+// The first-visit welcome modal (src/components/modals/WelcomeModal.tsx) would
+// cover every shot of a fresh profile, so each load marks it seen
+// (localStorage `msp2-welcome-seen`). --welcome clears the flag instead, for a
+// shot of the first visit itself.
 //
 // notes.md gets, per page and width: the URL, what changed, scrollWidth
 // against clientWidth, the --target sizes, every visible control smaller than
@@ -68,13 +73,14 @@ const setupFile = opt('--setup');
 const target = opt('--target');
 const light = flag('--light');
 const full = flag('--full');
+const welcome = flag('--welcome');
 const pages = argv.map((a) => {
   const [name, path, ...why] = a.split('|');
   return { name, path, why: why.join('|').trim() };
 });
 
 const usage = 'usage: node tools/review-screens.mjs --url <http://127.0.0.1:51xx> --out <job>/round-<N>/screens '
-  + "'name|/path|what changed' [...] [--setup <file.js>] [--target '<css>'] [--light] [--full]";
+  + "'name|/path|what changed' [...] [--setup <file.js>] [--target '<css>'] [--light] [--full] [--welcome]";
 if (!base || !out || !pages.length) { console.error(usage); process.exit(2); }
 for (const p of pages) {
   if (!/^[a-z0-9-]+$/.test(p.name ?? '') || !p.path?.startsWith('/') || !p.why) {
@@ -174,10 +180,13 @@ async function shoot(page, width, theme, sessionId, notes) {
   const url = `${base}${page.path}`;
   await send('Emulation.setDeviceMetricsOverride', { width: width.width, height: width.height, deviceScaleFactor: width.deviceScaleFactor, mobile: width.mobile }, sessionId);
   await send('Emulation.setTouchEmulationEnabled', { enabled: width.mobile }, sessionId);
-  // The theme lives in localStorage; set it on the origin, then load the page.
+  // The theme and the welcome flag live in localStorage; set them on the origin,
+  // then load the page. This first load of `/` has already marked the welcome
+  // modal seen, so --welcome removes the flag again.
   await send('Page.navigate', { url: `${base}/` }, sessionId);
   await wait(800);
-  await send('Runtime.evaluate', { expression: `localStorage.setItem('msp-theme', ${JSON.stringify(theme)})` }, sessionId);
+  const welcomeFlag = welcome ? "localStorage.removeItem('msp2-welcome-seen')" : "localStorage.setItem('msp2-welcome-seen', 'true')";
+  await send('Runtime.evaluate', { expression: `localStorage.setItem('msp-theme', ${JSON.stringify(theme)}); ${welcomeFlag}` }, sessionId);
   const onLoad = { method: 'Page.loadEventFired', fn: null };
   const loaded = new Promise((r) => { onLoad.fn = (_, s) => s === sessionId && r(); listeners.push(onLoad); });
   await send('Page.navigate', { url }, sessionId);
@@ -237,6 +246,7 @@ try {
   const notesPath = join(out, 'notes.md');
   const notes = existsSync(notesPath) ? [readFileSync(notesPath, 'utf8').trimEnd(), '']
     : ['# Review gate screenshots', '', `Dev server ${base}. Signed out, fresh profile. Writes to /api are blocked.`, ''];
+  notes.push(welcome ? 'The welcome flag is cleared before each load (--welcome): these shots are a first visit.' : 'The welcome modal is marked seen before each load.', '');
   for (const page of pages) {
     notes.push(`## ${page.name}: ${page.path}`, '', `What changed: ${page.why}`, ...(setupFile ? [`Setup: ${setupFile}`] : []), '');
     current = page;

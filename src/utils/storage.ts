@@ -12,7 +12,8 @@ export const STORAGE_KEYS = {
   NOSTR_USER: 'msp2-nostr-user',
   HOSTED_PREFIX: 'msp2-hosted-',
   PENDING_HOSTED: 'msp2-pending-hosted',
-  EMAIL_SESSION: 'msp2-email-session'
+  EMAIL_SESSION: 'msp2-email-session',
+  WELCOME_SEEN: 'msp2-welcome-seen'
 } as const;
 
 // Migration helper: convert old person format to new format
@@ -148,6 +149,20 @@ export const nostrUserStorage = {
   load: (): NostrUser | null => getItem<NostrUser>(STORAGE_KEYS.NOSTR_USER),
   save: (user: NostrUser): boolean => setItem(STORAGE_KEYS.NOSTR_USER, user),
   clear: (): boolean => removeItem(STORAGE_KEYS.NOSTR_USER)
+};
+
+// First-visit welcome modal (WelcomeModal.tsx). Shown once per browser.
+export const welcomeStorage = {
+  // True when the modal has already shown here, and also when localStorage cannot
+  // be read: a browser that blocks storage would otherwise get it on every load.
+  hasSeen: (): boolean => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.WELCOME_SEEN) !== null;
+    } catch {
+      return true;
+    }
+  },
+  markSeen: (): boolean => setItem(STORAGE_KEYS.WELCOME_SEEN, true)
 };
 
 // Hosted feed info type (re-exported from hostedFeed)
