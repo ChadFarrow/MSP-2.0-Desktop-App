@@ -1,0 +1,13 @@
+/* The welcome modal is short. At <= 480px App.css makes every .modal a full-screen
+   sheet, which left two thirds of a phone screen empty under three paragraphs, so
+   keep this one a centred card there. `.modal.welcome-modal` outranks App.css's
+   `.modal`, whatever order the two files load in. */
+@media (max-width: 480px) {
+  .modal.welcome-modal {
+    width: calc(100% - 32px);
+    height: auto;
+    max-height: calc(100% - 32px);
+    margin: 16px;
+    border-radius: var(--radius-lg);
+  }
+}
