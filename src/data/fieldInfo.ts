@@ -68,7 +68,7 @@ export const FIELD_INFO = {
   enclosureLength: "File size in bytes. Filled in automatically from the audio file when its host allows it; podcast apps use it to show download size.",
   trackArtUrl: "Optional track-specific artwork. If empty, album art is used.",
   transcriptUrl: "Link to a file with time-coded lyrics for display during playback, plus its format. SubRip (.srt) and WebVTT (.vtt) are the widely supported ones. Apps that don't support lyrics simply ignore it.",
-  trackGuid: "Unique identifier for this track. Auto-generated, or use guidgenerator.com to create one.",
+  trackGuid: "The ID that apps use to recognize this track. MSP makes one for each new track. Editing a track never changes it. Once the track is published, keep it: with a new GUID, apps show the track as a new episode.",
   trackExplicit: "Mark if this specific track contains explicit content.",
   trackPinned: "Recommend this track as the first listen for someone new to your music. Written as <podcast:pinned>, a proposed Podcasting 2.0 tag — apps that don't support it yet simply ignore it, and the track order and dates are not changed.",
   overridePersons: "Enable to set different credits for this track than the album level. Track-level persons replace album-level.",

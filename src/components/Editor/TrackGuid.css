@@ -1,0 +1,104 @@
+/* Track GUID field, its warning and the new feed GUID dialog.
+ *
+ * Kept out of App.css on purpose: the Desktop App forks App.css, so styles added
+ * there never reach it, while a new file syncs as-is. */
+.track-guid-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* An ID to read and copy, not to type in. The width is what keeps its default
+   size out of the grid's minimum: with min-width alone it made every field of
+   the track wider than its card on a 320px phone. */
+.track-guid-row .form-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.track-guid-hint {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* Body text on the tinted box: --warning as a text color is under 4.5:1 in the
+   light theme, so the border and the icon carry the color. */
+.track-guid-warning {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning, #f59e0b);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.track-guid-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  font-size: 0.875rem;
+}
+
+.track-guid-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.track-guid-banner > span {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+/* Wide enough for the three buttons on one row. */
+@media (min-width: 769px) {
+  .modal.new-feed-guid-modal {
+    max-width: 520px;
+  }
+}
+
+.new-feed-guid p {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.new-feed-guid p:last-child {
+  margin-bottom: 0;
+}
+
+.new-feed-guid strong {
+  color: var(--text-primary);
+}
+
+.new-feed-guid-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+
+.new-feed-guid-spacer {
+  flex: 1;
+}
+
+@media (max-width: 480px) {
+  .new-feed-guid-spacer {
+    display: none;
+  }
+
+  .new-feed-guid-footer .btn {
+    flex: 1 1 100%;
+  }
+}

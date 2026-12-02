@@ -21,6 +21,8 @@ import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyRemoteItem, crea
 import type { Album, AlternateEnclosure, RemoteItem } from '../types/feed';
 import type { FeedIssue } from '../utils/feedChecks';
 import { LINK_CHECK_LIMIT } from '../utils/linkCheck';
+import { trackGuidMatches } from '../utils/knownFeeds';
+import { freshTrackGuids } from '../utils/regenerateGuids';
 
 const ALBUM_PUB_DATE = 'Sat, 01 Feb 2025 00:00:00 GMT';
 
@@ -31,7 +33,8 @@ const makeState = (album: Album): FeedState => ({
   publisherFeed: null,
   isDirty: false,
   publisherFeedInstance: 0,
-  feedCheck: emptyFeedCheck()
+  feedCheck: emptyFeedCheck(),
+  knownFeeds: []
 });
 
 const albumWith = (pubDates: string[]): Album => {
@@ -390,7 +393,8 @@ describe('feedReducer SET_PUBLISHER_GUID', () => {
     publisherFeed: null,
     isDirty: false,
     publisherFeedInstance: 0,
-    feedCheck: emptyFeedCheck()
+    feedCheck: emptyFeedCheck(),
+    knownFeeds: []
   });
   const found = (state: FeedState, feedUrl = URL_A) =>
     feedReducer(state, { type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid: 'artist-guid' } });
@@ -410,5 +414,140 @@ describe('feedReducer SET_PUBLISHER_GUID', () => {
   it('changes nothing when the URL was edited meanwhile', () => {
     const state = withPublisher({ publisher: { feedGuid: '', feedUrl: 'https://example.com/artist.xm' } });
     expect(found(state)).toBe(state);
+  });
+});
+
+describe('feedReducer RENEW_GUIDS', () => {
+  const stateWith = (fields: Partial<FeedState> = {}): FeedState => ({
+    feedType: 'album',
+    album: {
+      ...createEmptyAlbum(),
+      podcastGuid: 'old-feed',
+      title: 'Old single',
+      tracks: [1, 2].map(n => ({
+        ...createEmptyTrack(n),
+        id: `id-${n}`,
+        guid: `guid-${n}`,
+        title: `Song ${n}`,
+        enclosureUrl: `https://example.com/${n}.mp3`
+      }))
+    },
+    videoFeed: null,
+    publisherFeed: null,
+    isDirty: false,
+    publisherFeedInstance: 0,
+    feedCheck: emptyFeedCheck(),
+    knownFeeds: [],
+    ...fields
+  });
+  const guids = (album: Album) => album.tracks.map(t => t.guid);
+  const matched = (state: FeedState) => [...trackGuidMatches(state.album, state.knownFeeds).keys()];
+
+  it('replaces the feed GUID only, and then the kept track GUIDs match the old feed', () => {
+    const state = feedReducer(stateWith(), { type: 'RENEW_GUIDS', payload: { podcastGuid: 'new-feed' } });
+    expect(state.album.podcastGuid).toBe('new-feed');
+    expect(guids(state.album)).toEqual(['guid-1', 'guid-2']);
+    expect(matched(state)).toEqual(['id-1', 'id-2']);
+    expect(state.isDirty).toBe(true);
+  });
+
+  it('replaces the feed and every track GUID, and then nothing matches', () => {
+    const before = stateWith();
+    const state = feedReducer(before, {
+      type: 'RENEW_GUIDS',
+      payload: { podcastGuid: 'new-feed', trackGuids: freshTrackGuids(before.album.tracks) }
+    });
+    expect(state.album.podcastGuid).toBe('new-feed');
+    expect(guids(state.album)).not.toContain('guid-1');
+    expect(guids(state.album)).not.toContain('guid-2');
+    expect(new Set(guids(state.album)).size).toBe(2);
+    expect(matched(state)).toEqual([]);
+    expect(guids(before.album)).toEqual(['guid-1', 'guid-2']);
+  });
+
+  it('replaces one track by its id, and touches nothing else', () => {
+    const before = stateWith();
+    const reordered = feedReducer(before, { type: 'REORDER_TRACKS', payload: { fromIndex: 1, toIndex: 0 } });
+    const state = feedReducer(reordered, { type: 'RENEW_GUIDS', payload: { trackGuids: { 'id-1': 'fresh' } } });
+    expect(state.album.podcastGuid).toBe('old-feed');
+    expect(guids(state.album)).toEqual(['guid-2', 'fresh']);
+    expect(state.knownFeeds).toBe(before.knownFeeds);
+  });
+
+  it('ignores a track that is gone', () => {
+    const state = feedReducer(stateWith(), { type: 'RENEW_GUIDS', payload: { trackGuids: { gone: 'fresh' } } });
+    expect(guids(state.album)).toEqual(['guid-1', 'guid-2']);
+  });
+
+  it('works on the video feed in video mode, and leaves the album alone', () => {
+    const { album } = stateWith();
+    const state = feedReducer(
+      stateWith({ feedType: 'video', videoFeed: { ...album, medium: 'video' } }),
+      { type: 'RENEW_GUIDS', payload: { podcastGuid: 'new-video', trackGuids: { 'id-1': 'fresh' } } }
+    );
+    expect(state.videoFeed!.podcastGuid).toBe('new-video');
+    expect(guids(state.videoFeed!)).toEqual(['fresh', 'guid-2']);
+    expect(state.album.podcastGuid).toBe('old-feed');
+    expect(guids(state.album)).toEqual(['guid-1', 'guid-2']);
+  });
+
+  it('never changes a track GUID when a track or the feed is edited', () => {
+    let state = stateWith();
+    state = feedReducer(state, { type: 'UPDATE_TRACK', payload: { index: 0, track: { title: 'Renamed', enclosureUrl: 'https://example.com/new.mp3' } } });
+    state = feedReducer(state, { type: 'UPDATE_ALBUM', payload: { title: 'Renamed', podcastGuid: 'typed-feed' } });
+    state = feedReducer(state, { type: 'ADD_TRACK', payload: createEmptyTrack(3) });
+    expect(guids(state.album).slice(0, 2)).toEqual(['guid-1', 'guid-2']);
+  });
+
+  it('an opened feed that keeps its own GUID never matches, whatever else was opened', () => {
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
+    // Another published feed with the same track GUIDs is opened next.
+    state = feedReducer(state, { type: 'SET_ALBUM', payload: { ...state.album, podcastGuid: 'ep-feed', title: 'EP' } });
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
+    expect(matched(state)).toEqual([]);
+    // And the first one again.
+    state = feedReducer(state, { type: 'SET_ALBUM', payload: { ...state.album, podcastGuid: 'old-feed', title: 'Old single' } });
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
+    expect(matched(state)).toEqual([]);
+  });
+
+  it('matches when the GUID field of an opened feed is typed over, until the old GUID is back', () => {
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
+    state = feedReducer(state, { type: 'UPDATE_ALBUM', payload: { podcastGuid: 'typed-feed' } });
+    expect(matched(state)).toEqual(['id-1', 'id-2']);
+    state = feedReducer(state, { type: 'UPDATE_ALBUM', payload: { podcastGuid: 'OLD-FEED ' } });
+    expect(matched(state)).toEqual([]);
+  });
+
+  it('keeping the GUIDs ends the match, for this feed only', () => {
+    let state = feedReducer(stateWith(), { type: 'RENEW_GUIDS', payload: { podcastGuid: 'new-feed' } });
+    expect(matched(state)).toHaveLength(2);
+    state = feedReducer(state, { type: 'CLAIM_TRACK_GUIDS' });
+    expect(matched(state)).toEqual([]);
+    expect(guids(state.album)).toEqual(['guid-1', 'guid-2']);
+    // The old feed is still quiet, and the next copy still warns.
+    expect(trackGuidMatches({ ...state.album, podcastGuid: 'old-feed' }, state.knownFeeds).size).toBe(0);
+    state = feedReducer(state, { type: 'RENEW_GUIDS', payload: { podcastGuid: 'third-feed' } });
+    expect(matched(state)).toHaveLength(2);
+  });
+
+  it('a blank start never matches when its GUID is replaced before a track has a file', () => {
+    const blank: Album = { ...createEmptyAlbum(), tracks: [createEmptyTrack(1)] };
+    const state = feedReducer(stateWith({ album: blank }), { type: 'RENEW_GUIDS', payload: { podcastGuid: 'new-feed' } });
+    expect(matched(state)).toEqual([]);
+  });
+
+  it('remembers nothing for a publisher feed', () => {
+    const before = stateWith({ feedType: 'publisher', publisherFeed: createEmptyPublisherFeed() });
+    expect(feedReducer(before, { type: 'CLAIM_TRACK_GUIDS' })).toBe(before);
+  });
+
+  it('keeps the known feeds across New and a reset', () => {
+    let state = feedReducer(stateWith(), { type: 'CLAIM_TRACK_GUIDS' });
+    const known = state.knownFeeds;
+    expect(known).toHaveLength(1);
+    state = feedReducer(state, { type: 'SET_ALBUM', payload: createEmptyAlbum() });
+    expect(state.knownFeeds).toBe(known);
+    expect(feedReducer(state, { type: 'RESET' }).knownFeeds).toBe(known);
   });
 });

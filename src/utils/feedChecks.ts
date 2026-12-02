@@ -13,6 +13,7 @@ import { hhmmssToSeconds } from './audioUtils';
 import { trackOrderIssue } from './trackOrder';
 import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure';
 import { getPlatformHost } from './publisherControl';
+import { describeGuidMatch, trackGuidMatches, type KnownFeed } from './knownFeeds';
 import { collectLinkTargets, summarizeLinks, type LinkResult, type LinkSummary, type LinkTarget } from './linkCheck';
 
 export type IssueLevel = 'must' | 'should' | 'outdated';
@@ -38,6 +39,7 @@ export type IssueCode =
   // Should fix — live rules
   | 'duration-zero'
   | 'guid-duplicate'
+  | 'guid-other-feed'
   | 'url-whitespace'
   | 'url-scheme'
   | 'url-http'
@@ -94,6 +96,8 @@ export interface FeedSnapshot {
   feedType: FeedType;
   album: Album;
   publisherFeed: PublisherFeed | null;
+  /** The feeds this browser has opened; without them the other-feed GUID rule is off. */
+  knownFeeds?: KnownFeed[];
 }
 
 /**
@@ -270,6 +274,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
   issues.push(...urlIssues(album.imageUrl, 'Album art URL', 'artwork'));
 
   const firstWithGuid = new Map<string, number>();
+  const otherFeedGuids = trackGuidMatches(album, feed.knownFeeds ?? []);
   album.tracks.forEach((track, i) => {
     if (!blank(track.duration) && hhmmssToSeconds(track.duration) === null) {
       should('duration-zero', 'tracks', `Duration is ${track.duration.trim()}. Enter the real length (HH:MM:SS); apps show 0:00 and some skip the ${itemWord}.`, track.id);
@@ -283,6 +288,11 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
       } else {
         should('guid-duplicate', 'tracks', `Has the same GUID as ${isVideo ? 'Video' : 'Track'} ${first + 1}. Apps treat ${itemWord}s with one GUID as the same episode, so one of them disappears.`, track.id);
       }
+    }
+
+    const match = otherFeedGuids.get(track.id);
+    if (match) {
+      should('guid-other-feed', 'tracks', `Has the same GUID as ${describeGuidMatch(match, isVideo)}. Apps can mix up the two. Is this a new ${itemWord}? Press "New" beside its GUID. Is it the same ${itemWord}? Keep this GUID.`, track.id);
     }
 
     issues.push(...urlIssues(track.enclosureUrl, urlLabel, 'tracks', track.id));

@@ -3,7 +3,8 @@ import { createContext, useContext, useReducer, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import type { Album, Track, Person, PersonRole, ValueRecipient, Funding, PublisherFeed, RemoteItem, FeedType } from '../types/feed';
 import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
-import { albumStorage, videoStorage, publisherStorage, feedTypeStorage } from '../utils/storage';
+import { albumStorage, videoStorage, publisherStorage, feedTypeStorage, knownFeedsStorage } from '../utils/storage';
+import { rememberOpenedFeed, rememberReplacedFeed, type KnownFeed } from '../utils/knownFeeds';
 import { nextTrackPubDate, resequenceTrackDates, trackOrderIssue } from '../utils/trackOrder';
 import { catalogRole, withRole } from '../utils/publisherRole';
 import { bindSourceFindings, type FeedIssue, type FeedSnapshot } from '../utils/feedChecks';
@@ -32,6 +33,12 @@ export type FeedAction =
   | { type: 'REMOVE_FUNDING'; payload: number }
   | { type: 'ADD_TRACK'; payload?: Track }
   | { type: 'UPDATE_TRACK'; payload: { index: number; track: Partial<Track> } }
+  // New GUIDs the user asked for: the feed's, some tracks' (by track id), or both.
+  // Nothing else changes a track's GUID (see TrackGuidField).
+  | { type: 'RENEW_GUIDS'; payload: { podcastGuid?: string; trackGuids?: Record<string, string> } }
+  // The feed on screen owns its track GUIDs: it was just opened, or the user said
+  // to keep them (see knownFeeds.ts).
+  | { type: 'CLAIM_TRACK_GUIDS' }
   // A Podcast Index lookup that lands late: by URL, never by position (see withPartyGuid).
   | { type: 'SET_PUBLISHER_GUID'; payload: { feedUrl: string; feedGuid: string } }
   // A size or height lookup that lands late: by id, never by index (see withMeasured).
@@ -106,6 +113,8 @@ export interface FeedState {
   // that signal because the user can type into the GUID field.
   publisherFeedInstance: number;
   feedCheck: FeedCheckState;
+  /** The feeds this browser has opened, newest last, for the track GUID warning. */
+  knownFeeds: KnownFeed[];
 }
 
 export const emptyFeedCheck = (runSeq = 0): FeedCheckState => ({
@@ -125,7 +134,8 @@ const initialState: FeedState = {
   publisherFeed: publisherStorage.load() || null,
   isDirty: false,
   publisherFeedInstance: 0,
-  feedCheck: emptyFeedCheck()
+  feedCheck: emptyFeedCheck(),
+  knownFeeds: knownFeedsStorage.load()
 };
 
 // Helper to get the current active album (album or videoFeed based on feedType)
@@ -357,6 +367,25 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         )
       });
 
+    case 'RENEW_GUIDS': {
+      const { podcastGuid, trackGuids = {} } = action.payload;
+      const next = updateActiveFeed(state, {
+        ...activeAlbum,
+        ...(podcastGuid === undefined ? {} : { podcastGuid }),
+        tracks: activeAlbum.tracks.map(t => (trackGuids[t.id] ? { ...t, guid: trackGuids[t.id] } : t))
+      });
+      // Under a new feed GUID this is another feed, and any track GUID it keeps
+      // still belongs to the feed it was.
+      return podcastGuid === undefined
+        ? next
+        : { ...next, knownFeeds: rememberReplacedFeed(state.knownFeeds, activeAlbum) };
+    }
+
+    case 'CLAIM_TRACK_GUIDS':
+      // A publisher feed has no tracks.
+      if (state.feedType === 'publisher') return state;
+      return { ...state, knownFeeds: rememberOpenedFeed(state.knownFeeds, activeAlbum) };
+
     case 'SET_PUBLISHER_GUID': {
       // The lookup started when the URL was typed or the feed opened; the user may
       // have edited, moved or removed that publisher since. Unchanged state when
@@ -579,7 +608,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
     }
 
     case 'RESET':
-      return { ...initialState, feedCheck: emptyFeedCheck(state.feedCheck.runSeq) };
+      return { ...initialState, knownFeeds: state.knownFeeds, feedCheck: emptyFeedCheck(state.feedCheck.runSeq) };
 
     // Publisher feed actions
     case 'SET_FEED_TYPE':
@@ -854,6 +883,10 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => publisherStorage.save(state.publisherFeed!), 500);
     return () => clearTimeout(timer);
   }, [state.publisherFeed]);
+
+  useEffect(() => {
+    knownFeedsStorage.save(state.knownFeeds);
+  }, [state.knownFeeds]);
 
   // Feed check link run. Lives in the provider, which never remounts. A new run,
   // or a feed swap (which clears linkRun), aborts the old one, so its results can

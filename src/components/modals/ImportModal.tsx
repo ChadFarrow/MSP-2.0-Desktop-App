@@ -31,7 +31,8 @@ interface HostedFeedListItem {
 interface ImportModalProps {
   onClose: () => void;
   onImport: (xml: string, sourceUrl?: string) => void;
-  onLoadAlbum: (album: Album) => void;
+  /** hasFeedGuid: the album came from a saved feed, so its feed GUID is the real one. */
+  onLoadAlbum: (album: Album, hasFeedGuid?: boolean) => void;
   isLoggedIn: boolean;
   templateMode?: boolean;
 }
@@ -150,7 +151,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
 
     if (result.success && result.album) {
       onClose();
-      onLoadAlbum(result.album);
+      onLoadAlbum(result.album, true);
     } else {
       setLoading(false);
       setError(result.message);
