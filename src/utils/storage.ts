@@ -1,6 +1,7 @@
 // Centralized localStorage utilities for MSP 2.0
 import type { Album, Person, PersonRole, PersonGroup, PublisherFeed, FeedType, Track } from '../types/feed';
 import { migrateStoredAlternateEnclosures } from './xmlParser';
+import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
 
 // Storage keys
@@ -8,6 +9,7 @@ export const STORAGE_KEYS = {
   ALBUM_DATA: 'msp2-album-data',
   VIDEO_DATA: 'msp2-video-data',
   PUBLISHER_DATA: 'msp2-publisher-data',
+  KNOWN_FEEDS: 'msp2-known-feeds',
   FEED_TYPE: 'msp2-feed-type',
   NOSTR_USER: 'msp2-nostr-user',
   HOSTED_PREFIX: 'msp2-hosted-',
@@ -133,6 +135,12 @@ export const publisherStorage = {
   load: (): PublisherFeed | null => getItem<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA),
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),
   clear: (): boolean => removeItem(STORAGE_KEYS.PUBLISHER_DATA)
+};
+
+// The feeds this browser has opened, for the track GUID warning (knownFeeds.ts)
+export const knownFeedsStorage = {
+  load: (): KnownFeed[] => parseKnownFeeds(getItem<unknown>(STORAGE_KEYS.KNOWN_FEEDS)),
+  save: (known: KnownFeed[]): boolean => setItem(STORAGE_KEYS.KNOWN_FEEDS, known)
 };
 
 // Feed type storage operations

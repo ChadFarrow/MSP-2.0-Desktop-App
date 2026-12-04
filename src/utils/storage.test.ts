@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { STORAGE_KEYS, welcomeStorage } from './storage';
+import { albumStorage, knownFeedsStorage, STORAGE_KEYS, welcomeStorage } from './storage';
+import { createEmptyAlbum, createEmptyTrack } from '../types/feed';
 
 // Vitest runs in node, which has no usable localStorage: stub a Map-backed one.
 function stubLocalStorage() {
@@ -40,5 +41,34 @@ describe('welcomeStorage', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(welcomeStorage.hasSeen()).toBe(true);
     expect(welcomeStorage.markSeen()).toBe(false);
+  });
+});
+
+describe('knownFeedsStorage', () => {
+  const feed = { podcastGuid: 'feed', title: 'Album', tracks: [{ guid: 'guid', title: 'Song' }] };
+
+  it('gives back what it saved', () => {
+    stubLocalStorage();
+    expect(knownFeedsStorage.save([feed])).toBe(true);
+    expect(knownFeedsStorage.load()).toEqual([feed]);
+  });
+
+  it('is empty for a browser from before it, and leaves the stored draft as it was', () => {
+    const data = stubLocalStorage();
+    const draft = { ...createEmptyAlbum(), title: 'Draft', tracks: [{ ...createEmptyTrack(1), guid: 'kept' }] };
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify(draft));
+    expect(knownFeedsStorage.load()).toEqual([]);
+    expect(albumStorage.load()).toEqual(JSON.parse(JSON.stringify(draft)));
+  });
+
+  it('drops what is not a known feed', () => {
+    const data = stubLocalStorage();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    data.set(STORAGE_KEYS.KNOWN_FEEDS, JSON.stringify([feed, null, { podcastGuid: 1 }, { ...feed, tracks: [null] }, { ...feed, tracks: 'x' }]));
+    expect(knownFeedsStorage.load()).toEqual([feed]);
+    for (const bad of ['{"a":1}', 'not json', '3']) {
+      data.set(STORAGE_KEYS.KNOWN_FEEDS, bad);
+      expect(knownFeedsStorage.load()).toEqual([]);
+    }
   });
 });

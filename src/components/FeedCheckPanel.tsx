@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useFeed } from '../store/feedStore';
 import { checkFeed, issueLocationLabel, type FeedIssue, type FeedSnapshot } from '../utils/feedChecks';
+import type { KnownFeed } from '../utils/knownFeeds';
 import { LINK_CHECK_LIMIT, type LinkSummary } from '../utils/linkCheck';
 
 // A feed with thousands of tracks can produce thousands of items; past this many a
 // group says how many more there are instead of rendering them all.
 const MAX_ITEMS_SHOWN = 100;
+
+interface FeedCheckPanelProps {
+  /** A prop, not read from the store: the Desktop App forks the store and the Editor, but not this file. */
+  knownFeeds?: KnownFeed[];
+}
 
 /**
  * The Feed check panel at the top of the editor. Opens by itself after an
@@ -13,7 +19,7 @@ const MAX_ITEMS_SHOWN = 100;
  * group is recomputed from the current feed on each render, so an item goes
  * away the moment the user fixes it. Advisory only — nothing here blocks.
  */
-export function FeedCheckPanel() {
+export function FeedCheckPanel({ knownFeeds }: FeedCheckPanelProps) {
   const { state, dispatch } = useFeed();
   const [showOutdated, setShowOutdated] = useState(false);
   const check = state.feedCheck;
@@ -21,8 +27,8 @@ export function FeedCheckPanel() {
 
   const album = state.feedType === 'video' && state.videoFeed ? state.videoFeed : state.album;
   const feed: FeedSnapshot = useMemo(
-    () => ({ feedType: state.feedType, album, publisherFeed: state.publisherFeed }),
-    [state.feedType, album, state.publisherFeed]
+    () => ({ feedType: state.feedType, album, publisherFeed: state.publisherFeed, knownFeeds }),
+    [state.feedType, album, state.publisherFeed, knownFeeds]
   );
   const report = useMemo(
     () => (isOpen ? checkFeed(feed, check.sourceFindings, check.links) : null),

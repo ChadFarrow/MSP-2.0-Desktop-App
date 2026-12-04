@@ -1,4 +1,4 @@
-import type { Album, AlternateEnclosure } from '../types/feed';
+import type { Album, AlternateEnclosure, Track } from '../types/feed';
 import { OP3_PREFIX_RE, stripOp3Prefix } from './xmlParser';
 import { listingFlags } from './listing';
 
@@ -47,6 +47,14 @@ function withoutOp3Prefix(enclosures: AlternateEnclosure[]): AlternateEnclosure[
       OP3_PREFIX_RE.test(source.uri) ? { ...source, uri: stripOp3Prefix(source.uri) } : source
     ),
   }));
+}
+
+/**
+ * A fresh GUID for each track, by track id: the payload of RENEW_GUIDS. Made
+ * outside the reducer, which must give the same state when React runs it twice.
+ */
+export function freshTrackGuids(tracks: Pick<Track, 'id'>[]): Record<string, string> {
+  return Object.fromEntries(tracks.map(track => [track.id, crypto.randomUUID()]));
 }
 
 /**
