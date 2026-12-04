@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { regenerateAlbumGuids, withoutIdentityPassthrough } from './regenerateGuids';
+import { freshTrackGuids, regenerateAlbumGuids, withoutIdentityPassthrough } from './regenerateGuids';
 import { generateRssFeed } from './xmlGenerator';
 import { createEmptyAlbum, createEmptyTrack, type Album } from '../types/feed';
 
@@ -108,5 +108,15 @@ describe('regenerateAlbumGuids', () => {
       'podcast:pinned': [{ '@_guid': 'a' }, { '@_itemGuid': 'b' }]
     })).toBeUndefined();
     expect(withoutIdentityPassthrough(undefined)).toBeUndefined();
+  });
+});
+
+describe('freshTrackGuids', () => {
+  it('gives each track id its own new guid, and changes no track', () => {
+    const { tracks } = sourceAlbum();
+    const fresh = freshTrackGuids(tracks);
+    expect(Object.keys(fresh)).toEqual(tracks.map(t => t.id));
+    expect(new Set(Object.values(fresh)).size).toBe(tracks.length);
+    expect(tracks.map(t => t.guid)).toEqual(['shared-guid-1', 'shared-guid-2', 'shared-guid-3']);
   });
 });

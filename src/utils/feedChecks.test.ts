@@ -223,6 +223,26 @@ describe('getShouldFixIssues', () => {
     expect(issues[0].message).toContain('Track 1');
   });
 
+  it('flags a track that has the GUID of a track in another known feed, and only then', () => {
+    const album = goodAlbum();
+    const known = [{ podcastGuid: 'other-feed', title: 'Old single', tracks: [{ guid: album.tracks[1].guid, title: 'Old song' }] }];
+    const issues = getShouldFixIssues({ ...albumFeed(album), knownFeeds: known });
+    expect(codes(issues)).toEqual(['guid-other-feed']);
+    expect(issues[0].trackId).toBe(album.tracks[1].id);
+    expect(issues[0].message).toContain('"Old song" in the feed "Old single"');
+    // The feed's own GUIDs, and no known feeds at all.
+    expect(getShouldFixIssues({ ...albumFeed(album), knownFeeds: [...known, { podcastGuid: album.podcastGuid, title: 'This', tracks: album.tracks }] })).toEqual([]);
+    expect(getShouldFixIssues(albumFeed(album))).toEqual([]);
+  });
+
+  it('never blocks a save for a GUID of another feed', () => {
+    const album = goodAlbum();
+    const known = [{ podcastGuid: 'other-feed', title: '', tracks: [{ guid: album.tracks[0].guid, title: '' }] }];
+    for (const target of ['publish', 'nostrMusic', 'hostedCreate'] as const) {
+      expect(getSaveBlockers({ ...albumFeed(album), knownFeeds: known }, target)).toEqual([]);
+    }
+  });
+
   it('flags spaces, missing schemes and http in media URLs', () => {
     const album = goodAlbum();
     album.tracks[0].enclosureUrl = 'https://example.com/my song.mp3';
