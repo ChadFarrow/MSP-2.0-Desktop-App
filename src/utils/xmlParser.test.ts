@@ -922,3 +922,30 @@ describe('recommended albums in a publisher feed', () => {
     expect(xml).toContain('<podcast:pinned feedGuid="album-guid-2" />');
   });
 });
+
+describe('a <podcast:pinned> with both guid and itemGuid', () => {
+  const feed = (pin: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:podcast="https://podcastindex.org/namespace/1.0" version="2.0">
+  <channel>
+    <title>Both Spellings</title>
+    <description>Two tracks</description>
+    ${pin}
+    <item><title>Track 1</title><guid isPermaLink="false">track-guid-1</guid><enclosure url="https://example.com/t1.mp3" length="1" type="audio/mpeg"/></item>
+    <item><title>Track 2</title><guid isPermaLink="false">track-guid-2</guid><enclosure url="https://example.com/t2.mp3" length="1" type="audio/mpeg"/></item>
+  </channel>
+</rss>`;
+
+  it('names the track its itemGuid names, else the one its guid names', () => {
+    // `guid || itemGuid` read "gone" here, matched no track, and left the pin in the passthrough.
+    const both = parseRssFeed(feed('<podcast:pinned guid="gone" itemGuid="track-guid-1" />'));
+    expect(both.tracks.map(t => !!t.pinned)).toEqual([true, false]);
+    expect(both.unknownChannelElements?.['podcast:pinned']).toBeUndefined();
+    expect(generateRssFeed(both).match(/<podcast:pinned /g)).toHaveLength(1);
+
+    const differ = parseRssFeed(feed('<podcast:pinned guid="track-guid-2" itemGuid="track-guid-1" />'));
+    expect(differ.tracks.map(t => !!t.pinned)).toEqual([true, false]);
+
+    const guidOnly = parseRssFeed(feed('<podcast:pinned guid="track-guid-2" itemGuid="gone" />'));
+    expect(guidOnly.tracks.map(t => !!t.pinned)).toEqual([false, true]);
+  });
+});

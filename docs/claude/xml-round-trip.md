@@ -29,7 +29,7 @@ Spec-valid tags with no editor must survive parse→regenerate unchanged.
 - A proposal (podcast-namespace discussion #570; may become `<podcast:sortOrder>`, #747). `generatePinnedXml()` is the only writer, so a spec change lands there.
 - Album: each `Track.pinned` becomes a channel-level `<podcast:pinned guid="…"/>`, in track order. The parser reads `guid` or `itemGuid`; the generator writes `guid`. A pin naming a track is consumed into `track.pinned` (so it follows guid edits and `regenerateAlbumGuids()`); one naming no track passes through. It never touches `pubDate`.
 - Publisher: `RemoteItem.pinned` becomes `<podcast:pinned feedGuid="…"/>` after the remote items. MSP's extension (a publisher feed has no episodes), named `feedGuid` so no app reads it as an episode guid. Only a `feedGuid` pin naming a catalog feed is consumed.
-- Both parsers skip an empty key (a feedUrl-only remote item has `feedGuid: ''`).
+- Both parsers skip an empty key (a feedUrl-only remote item has `feedGuid: ''`). A track pin with both `guid` and `itemGuid` names the track its `itemGuid` names, else the one its `guid` names.
 - The "Recommended first listen" toggle shows when `showBeta` is on or the item is already pinned, so it never hides a tag that will be written.
 
 ## Listing (`<itunes:block>` / `<podcast:block>`)
@@ -67,6 +67,7 @@ UI in `src/components/AlternateEnclosuresList.tsx`; rules in `src/utils/alternat
 - **Round trip**: `<podcast:integrity>` and other non-`source` children ride on `unknownElements`, unknown attributes on `unknownAttributes` (version and each source); a modelled element never reaches the item passthrough, so anything not captured is lost. A version MSP can't read (no `type`, or no source with a `uri`) stays in the item passthrough.
 - **OP3**: sources are stored bare and prefixed on save when OP3 is on. Strip on import (and in the localStorage migration) only when the main enclosures carried OP3 (`album.op3`); otherwise the prefix round-trips, and `regenerateAlbumGuids` drops it from a template.
 - **Old localStorage**: `migrateStoredAlternateEnclosures()` (from `migrateAlbum` in `storage.ts`) moves versions stored in `unknownItemElements` into `alternateEnclosures`; without it the generator writes copies the editor never shows.
+- **Damaged drafts**: `storage.ts` cleans a stored draft at load, which runs outside `getItem`'s try, so a throw there stops the app. A draft that is not a plain object reads as none (`getDraft()`); a person or track list that is not a list reads as `[]`, and an entry that is not an object (`null`, a list) is skipped; a person name that is not text becomes `''` (a number keeps its digits); an `href`, `img` or `npub` that is not text is dropped (the generator's `escapeXml` threw on them). Pins: `storage.damaged.test.ts`.
 - **Desktop App fork**: it edits tracks in its own `TracksSection.tsx`, which writes the gate inline (`!isVideo && (showBeta || …)`, `canAdd={showBeta}`). Any change to the gate, the mount, `onMeasured` or another track-level control (such as "Recommended first listen") needs the same hand edit there; a new reducer action needs a port to its forked `feedStore.tsx`.
 
 ## Enclosure file size (`<enclosure length>`)

@@ -282,7 +282,10 @@ export const parseRssFeed = (xmlString: string): Album => {
   album.unknownChannelElements = consumePins(
     channel,
     album.unknownChannelElements,
-    pin => tracksByGuid.get(getAttr(pin, 'guid') || getAttr(pin, 'itemGuid'))
+    // A pin with both names the track its itemGuid names, else the one its guid
+    // names: `guid || itemGuid` left a pin whose guid named no track in the
+    // passthrough even when its itemGuid named one.
+    pin => tracksByGuid.get(getAttr(pin, 'itemGuid')) ?? tracksByGuid.get(getAttr(pin, 'guid'))
   );
 
   return album;
