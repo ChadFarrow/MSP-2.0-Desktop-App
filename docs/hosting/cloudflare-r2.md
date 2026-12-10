@@ -9,8 +9,8 @@ to use **Host on MSP**.
 > back, imported into MSP and played in Chrome. Every check passed (see "Test record" at the end).
 > **Not tested:** the dashboard clicks themselves (steps 1 to 5 and 7 were done with the matching
 > Wrangler commands; the dashboard names come from Cloudflare's docs), a custom domain, the
-> Content-Type that a dashboard upload gives a `.xml` file, a podcast app on a phone, and step 9
-> (Podcast Index), which was not done on purpose.
+> Content-Type that a dashboard upload gives a `.xml` file, a podcast app (web or phone), and step 9
+> (Podcast Index), which was not done on purpose. The W3C feed validator did read the feed.
 
 ## What you need
 
@@ -35,7 +35,7 @@ Use the **Standard** storage class: the free tier does not apply to Infrequent A
 An album of 10 tracks at 128 kbps is about 50 to 100 MB, so a few albums stay inside the free 10 GB.
 Cloudflare rounds up: 1.1 GB-month is billed as 2 GB-month once you are past the free part.
 
-**Limits.** One upload from the dashboard or a single PUT can be up to 5 GiB. The `r2.dev` test
+**Limits.** One file sent in a single upload can be up to 5 GiB; an MP3 is far smaller. The `r2.dev` test
 address is rate-limited ("hundreds of requests/second", then `429 Too Many Requests`, and its
 bandwidth can be slowed) and has no caching. Cloudflare says it is for development only
 (<https://developers.cloudflare.com/r2/platform/limits/>).
@@ -52,7 +52,8 @@ for the free tier.
 
 ## Step 2. Make a bucket
 
-A bucket is one storage folder. Use one bucket per artist or per album.
+A bucket is one storage space. One bucket can hold all your albums: each album gets its own feed
+file and its own folder (step 5).
 
 1. On the **R2 object storage** page, select **Create bucket**.
 2. Type a name: lowercase letters, numbers and hyphens only, 3 to 63 characters, no hyphen at the
@@ -114,13 +115,19 @@ read the files, which is what a public feed needs; the files are public in any c
 
 ## Step 5. Upload your MP3s and art
 
-1. Name the files before you upload: lowercase, no spaces, for example `01-first-song.mp3`,
+1. Pick a short name for the album: lowercase, no spaces, for example `my-album`. It becomes part
+   of every address, and you must not change it after release.
+2. Name the files before you upload: lowercase, no spaces, for example `01-first-song.mp3`,
    `02-second-song.mp3`, `cover.jpg`. A space becomes `%20` in the address and some apps fail on it.
-2. Open your bucket and select **Upload**.
-3. Drag the files in, or select **select from computer**.
-4. Each file's address is your public address plus the file name, for example
-   `https://pub-<long code>.r2.dev/01-first-song.mp3`.
-5. Open one MP3 address in a new browser tab. It must play.
+3. Open your bucket, select **Create folder**, and name the folder with the album name (`my-album`).
+4. Open the folder and select **Upload**.
+5. Drag the files in, or select **select from computer**.
+6. Each file's address is your public address, the folder and the file name, for example
+   `https://pub-<long code>.r2.dev/my-album/01-first-song.mp3`.
+7. Open one MP3 address in a new browser tab. It must play.
+
+A changed MP3 gets a new file name (for example `01-first-song-v2.mp3`): a cache or an app can keep
+the old file at the old address.
 
 ## Step 6. Build the feed in MSP
 
@@ -131,15 +138,25 @@ read the files, which is what a public feed needs; the files are public in any c
 4. Check that each track now shows a duration. MSP also reads the file's exact size, but only when
    step 4 (CORS) is right; otherwise it writes an estimate and you see no error. The last check in
    step 8 shows whether CORS is right.
-5. Fill the rest (value splits, description, and so on) as usual.
+5. Fill the rest (value splits, description, and so on) as usual. Fill the owner email too: the
+   W3C feed validator reports an error when it is empty.
 
 ## Step 7. Download the feed and upload it
 
 1. In MSP, select **Save**, then **Download XML**, then **Download**.
-2. Rename the file to `feed.xml`.
-3. Upload `feed.xml` to the same bucket (step 5).
-4. Your feed address is your public address plus `/feed.xml`, for example
-   `https://pub-<long code>.r2.dev/feed.xml`.
+2. Rename the file to the album name plus `.xml`, for example `my-album.xml`.
+3. Upload it to the top of the bucket, next to the album folder (not inside it).
+4. Your feed address is your public address plus that file name, for example
+   `https://pub-<long code>.r2.dev/my-album.xml`.
+
+The bucket then looks like this, and a second album adds its own pair:
+
+```
+my-album.xml
+my-album/01-first-song.mp3
+my-album/02-second-song.mp3
+my-album/cover.jpg
+```
 
 ## Step 8. Check that it works
 
@@ -154,11 +171,11 @@ Do these checks before you tell anyone the address.
 
 ```bash
 B=https://pub-<long code>.r2.dev
-curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/feed.xml"       # 200, text/xml or application/xml or application/rss+xml
-curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/cover.jpg"      # 200, image/jpeg
-curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/01-first-song.mp3"  # 200, audio/mpeg
-curl -sS -r 0-99 -o /dev/null -D - "$B/01-first-song.mp3" | grep -i -E '^HTTP|content-range'  # 206 and bytes 0-99/<size>
-curl -sS -I -H 'Origin: https://musicsideproject.com' "$B/01-first-song.mp3" | grep -i access-control-allow-origin  # *
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/my-album.xml"   # 200, text/xml or application/xml or application/rss+xml
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/my-album/cover.jpg"  # 200, image/jpeg
+curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$B/my-album/01-first-song.mp3"  # 200, audio/mpeg
+curl -sS -r 0-99 -o /dev/null -D - "$B/my-album/01-first-song.mp3" | grep -i -E '^HTTP|content-range'  # 206 and bytes 0-99/<size>
+curl -sS -I -H 'Origin: https://musicsideproject.com' "$B/my-album/01-first-song.mp3" | grep -i access-control-allow-origin  # *
 ```
 
 ## Step 9. Tell the apps (Podcast Index)
@@ -172,7 +189,7 @@ feed address is final (your own domain, step 3).
 ## Update the feed later
 
 1. Change the album in MSP (import it with **Import > From URL** if you are on another computer).
-2. Download the XML again, rename it to `feed.xml`, and upload it over the old one.
+2. Download the XML again, rename it to the same name (`my-album.xml`), and upload it over the old one.
 3. In MSP, use **Send Podping** so the apps fetch the new feed soon.
 
 Never change the feed's address or the track GUIDs after release: apps treat a new GUID as a new
@@ -198,9 +215,9 @@ BUCKET=my-band-music
 wrangler r2 bucket create "$BUCKET"
 wrangler r2 bucket dev-url enable "$BUCKET"          # prints the r2.dev address
 wrangler r2 bucket cors set "$BUCKET" --file cors.json
-wrangler r2 object put "$BUCKET/01-first-song.mp3" --file 01-first-song.mp3 --content-type audio/mpeg --remote
-wrangler r2 object put "$BUCKET/cover.jpg" --file cover.jpg --content-type image/jpeg --remote
-wrangler r2 object put "$BUCKET/feed.xml" --file feed.xml --content-type 'application/rss+xml; charset=utf-8' --remote
+wrangler r2 object put "$BUCKET/my-album/01-first-song.mp3" --file 01-first-song.mp3 --content-type audio/mpeg --remote
+wrangler r2 object put "$BUCKET/my-album/cover.jpg" --file cover.jpg --content-type image/jpeg --remote
+wrangler r2 object put "$BUCKET/my-album.xml" --file my-album.xml --content-type 'application/rss+xml; charset=utf-8' --remote
 ```
 
 Wrangler's `cors.json` has a different shape from the dashboard JSON:
@@ -242,6 +259,11 @@ policy above (set with the Wrangler shape), files `feed.xml` (written by MSP's
 | MSP: **Import > From URL** with the feed address | 2 tracks, the art, both enclosures and all three splits came back |
 | Chrome: play `track-02.mp3`, seek to 8 s | Played on from 8 s (`readyState` 4), so seeking works |
 | Chrome: `fetch()` of the feed from another origin | 200, the full feed, readable by the page |
+| An MP3 in a folder (`my-album/01-first-song.mp3`) | 200, `audio/mpeg`, 206 on a range; the folder address itself is 404 |
+| W3C feed validator (<https://validator.w3.org/feed/>) on the feed address | Fetched and parsed it. 1 error, 1 warning, both about the feed's content, not the hosting: no `itunes:email` in `itunes:owner` (the test feed left the owner email empty) and no `atom:link rel="self"` (MSP does not write one yet) |
+
+The test used flat names (`feed.xml`, `track-01.mp3`) at the top of the bucket; the folder layout
+of steps 5 and 7 was tested with one file afterwards.
 
 ## Sources
 
