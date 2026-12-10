@@ -7,7 +7,6 @@ export const DEFAULT_RELAYS = [
   'wss://relay.primal.net',
   'wss://nos.lol',
   // 'wss://relay.ditto.pub' // Disabled — WebSocket unreachable in-browser (HTTP up, WSS fails)
-  // 'wss://relay.nostr.band' // Temporarily disabled - unreachable
 ];
 
 // Relays for Nostr Music publishing (kinds 36787/34139) and their NIP-09 deletions.
