@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { WebSocket } from 'ws';
+import { nip19, verifyEvent } from 'nostr-tools';
+import type { Event as NostrEvent } from 'nostr-tools';
 import { isValidFeedId } from '../../_utils/feedUtils.js';
-
-// Bech32 alphabet for decoding npub
-const BECH32_ALPHABET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+import { USER_AGENT } from '../../_utils/userAgent.js';
 
 // Default relays to query
 const RELAYS = [
@@ -16,55 +16,40 @@ const RELAYS = [
 // Kind 1063 for file metadata (NIP-94)
 const FILE_METADATA_KIND = 1063;
 
-// Convert 5-bit words to 8-bit bytes
-function convertBits(data: number[], fromBits: number, toBits: number, pad: boolean): number[] {
-  let acc = 0;
-  let bits = 0;
-  const ret: number[] = [];
-  const maxv = (1 << toBits) - 1;
-  for (const value of data) {
-    acc = (acc << fromBits) | value;
-    bits += fromBits;
-    while (bits >= toBits) {
-      bits -= toBits;
-      ret.push((acc >> bits) & maxv);
-    }
+// The largest relay message this endpoint reads. A pointer event is well under
+// 1 KiB; ws would otherwise accept up to 100 MiB per message.
+const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024;
+
+// The most messages read from one relay. The REQ asks for one event, so a relay
+// sends about two (EVENT, EOSE); this bounds the signature checks per relay.
+const MAX_RELAY_MESSAGES = 20;
+
+/** The hex pubkey of an npub, or null when it is not a valid npub (checksum included). */
+function npubToHex(npub: string): string | null {
+  try {
+    const decoded = nip19.decode(npub);
+    return decoded.type === 'npub' ? decoded.data : null;
+  } catch {
+    return null;
   }
-  if (pad && bits > 0) {
-    ret.push((acc << (toBits - bits)) & maxv);
-  }
-  return ret;
 }
 
-// Decode npub to hex pubkey
-function npubToHex(npub: string): string {
-  if (!npub.startsWith('npub1')) {
-    throw new Error('Invalid npub: must start with npub1');
-  }
-
-  const data = npub.slice(5);
-  const words: number[] = [];
-
-  // Decode bech32 chars (excluding 6-char checksum)
-  for (let i = 0; i < data.length - 6; i++) {
-    const idx = BECH32_ALPHABET.indexOf(data[i]);
-    if (idx === -1) {
-      throw new Error('Invalid bech32 character');
-    }
-    words.push(idx);
-  }
-
-  const bytes = convertBits(words, 5, 8, false);
-  return bytes.map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-interface NostrEvent {
-  id?: string;
-  kind: number;
-  pubkey?: string;
-  created_at: number;
-  tags: string[][];
-  content: string;
+/**
+ * True for the feed pointer this URL names: a kind-1063 event by `pubkey`, whose
+ * first `d` tag is `dTag`, with a valid id and signature. A relay's answer is not
+ * trusted to match the REQ filter, so every event it sends is checked here.
+ * verifyEvent also checks the event's shape (string tags, numeric created_at).
+ */
+function isFeedPointerEvent(event: unknown, pubkey: string, dTag: string): event is NostrEvent {
+  if (typeof event !== 'object' || event === null) return false;
+  const e = event as Partial<NostrEvent>;
+  return (
+    e.kind === FILE_METADATA_KIND &&
+    e.pubkey === pubkey &&
+    Array.isArray(e.tags) &&
+    e.tags.find((t) => Array.isArray(t) && t[0] === 'd')?.[1] === dTag &&
+    verifyEvent(e as NostrEvent)
+  );
 }
 
 // Query a single relay for the latest file metadata event
@@ -75,18 +60,24 @@ function queryRelay(
   timeout = 5000
 ): Promise<NostrEvent | null> {
   return new Promise((resolve) => {
-    const ws = new WebSocket(relayUrl);
+    const ws = new WebSocket(relayUrl, {
+      maxPayload: MAX_RELAY_MESSAGE_BYTES,
+      headers: { 'User-Agent': USER_AGENT }
+    });
     const subId = Math.random().toString(36).substring(7);
     let latestEvent: NostrEvent | null = null;
     let resolved = false;
+    let messages = 0;
 
-    const timer = setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        ws.close();
-        resolve(latestEvent);
-      }
-    }, timeout);
+    const finish = () => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(timer);
+      ws.close();
+      resolve(latestEvent);
+    };
+
+    const timer = setTimeout(finish, timeout);
 
     ws.on('open', () => {
       const filter = {
@@ -99,33 +90,29 @@ function queryRelay(
     });
 
     ws.on('message', (data: Buffer) => {
+      if (resolved) return;
+      if (++messages > MAX_RELAY_MESSAGES) return finish();
       try {
         const msg = JSON.parse(data.toString());
         if (msg[0] === 'EVENT' && msg[1] === subId) {
-          const event = msg[2] as NostrEvent;
-          if (!latestEvent || event.created_at > latestEvent.created_at) {
+          const event: unknown = msg[2];
+          if (
+            isFeedPointerEvent(event, pubkey, dTag) &&
+            (!latestEvent || event.created_at > latestEvent.created_at)
+          ) {
             latestEvent = event;
           }
         } else if (msg[0] === 'EOSE' && msg[1] === subId) {
-          if (!resolved) {
-            resolved = true;
-            clearTimeout(timer);
-            ws.close();
-            resolve(latestEvent);
-          }
+          finish();
         }
       } catch {
         // Ignore parse errors
       }
     });
 
-    ws.on('error', () => {
-      if (!resolved) {
-        resolved = true;
-        clearTimeout(timer);
-        resolve(null);
-      }
-    });
+    // A message over maxPayload ends here too; keep what already verified.
+    ws.on('error', finish);
+    ws.on('close', finish);
   });
 }
 
@@ -169,7 +156,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Validate npub format
-  if (!npub.startsWith('npub1') || npub.length !== 63) {
+  const pubkey = npub.startsWith('npub1') && npub.length === 63 ? npubToHex(npub) : null;
+  if (!pubkey) {
     return res.status(400).json({ error: 'Invalid npub format' });
   }
 
@@ -179,10 +167,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    // Decode npub to hex pubkey
-    const pubkey = npubToHex(npub);
-
-    // Query relays for the latest file metadata event
+    // Query relays for the latest file metadata event of this npub and guid
     const event = await queryRelays(pubkey, guid);
 
     if (!event) {
@@ -195,27 +180,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ error: 'No URL in event' });
     }
 
-    const feedUrl = urlTag[1];
-
-    // feedUrl comes out of a kind-1063 event authored by whatever npub is in the
-    // path, and anyone can publish one of those under their own key — so this value
-    // is fully attacker-controlled and must not be redirected to blindly. Restrict
-    // to http(s): a `javascript:` or `data:` Location would otherwise be a redirect
-    // into script execution rather than a navigation.
-    //
-    // Residual, deliberately not fixed here: an attacker can still point their OWN
-    // pointer event at their own https site, so a musicsideproject.com link can land
-    // on a page they control. Closing that would mean proxying the bytes instead of
-    // redirecting, which trades a phishing vector for an SSRF one. Podcast apps
-    // follow these redirects; humans rarely see them.
+    // The event is signed by the npub in the path, so the URL is the one its
+    // owner published; any https host passes. Redirect only to https: Blossom
+    // servers serve https, and the web app can upload only to an https server.
     let target: URL;
     try {
-      target = new URL(feedUrl);
+      target = new URL(urlTag[1]);
     } catch {
       return res.status(502).json({ error: 'Feed pointer is not a valid URL' });
     }
-    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
-      return res.status(502).json({ error: 'Feed pointer must be an http(s) URL' });
+    if (target.protocol !== 'https:') {
+      return res.status(502).json({ error: 'Feed pointer must be an https URL' });
     }
 
     // No caching - always fetch latest from Nostr

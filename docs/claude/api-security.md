@@ -52,7 +52,7 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 
 - `GET /api/hosted/{id}.xml` sends `nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`: it serves user bytes from the origin whose `localStorage` holds edit tokens and the email JWT, and the CSP blocks `<?xml-stylesheet?>` XSLT. Podcast apps ignore both.
 - `getVerifyOrigin()` (`api/auth/magic-link.ts`) accepts `*.vercel.app` only when `VERCEL_ENV !== 'production'`, or `X-Forwarded-Host` could aim a real magic-link email at an attacker's Vercel project.
-- `api/feed/[npub]/[guid].ts` redirects only to `http(s)`; the pointer is attacker-controlled. Proxying the bytes instead would trade phishing for SSRF.
+- `api/feed/[npub]/[guid].ts` follows only an event that verifies (`verifyEvent`, author = the npub in the path, kind 1063, `d` = the GUID), checked for every event a relay sends: never trust a relay to apply the REQ filter. It redirects only to `https`, reads at most 1 MiB per relay message (`ws` defaults to 100 MiB) and 20 messages per relay, and never fetches the URL itself. The URL is the one the npub's owner signed: any https host passes, so the stable URL can lead to any site that owner names. Pinned by `api/feed/[npub]/guid-pointer.test.ts`.
 - Free-form secrets (`MSP_ADMIN_KEY`, ingest tokens) use `timingSafeEqualString()`, never `===` or `timingSafeEqualHex` (its `Buffer.from(x, 'hex')` drops non-hex input, so different secrets can match).
 - `hydrateFeed()` strips `editTokenHash`; `ownerEmailHash` stays because `ImportModal` reads it.
 - `escapeXml` at every interpolation in `xmlGenerator.ts`, attributes too; a type proves nothing (`podcast:medium` is a cast).
