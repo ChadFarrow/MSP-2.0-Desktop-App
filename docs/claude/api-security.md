@@ -6,6 +6,7 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 
 - `fast-xml-parser` is the only dependency that parses untrusted input (any host's feed, in the user's browser), so its advisories are urgent. Build-tool advisories (`rollup`, `postcss`, `esbuild`, `tar`) never reach the app; don't force them through.
 - Update one package at a time, check the lockfile diff size, run `npm run build` after each (a bulk toolchain update once broke `tsc`; `npm ci` recovers). Prefer updates inside the semver range.
+- Not even a plain `npm audit fix` (no `--force`): on 2026-12-10 it lifted `@vercel/node` 5.5.16 → 5.10.2 (a 2,230-line lockfile diff, 36 packages removed), and over the old `node_modules` it deleted `.bin/tsc` — the Vercel build trap in `CLAUDE.md` "Deployment". Use `npm update <pkg>` for each advisory, and check `node_modules/.bin/tsc` after it.
 - Code must work across the whole `^` range: the Desktop App fork's lockfile resolves it differently. Library hooks take exactly the documented arguments (the one-argument `sha256` hook in `api/_utils/adminAuth.ts`: `@noble/secp256k1` 3.1 passes two, and the extra `undefined` failed every NIP-98 signature).
 - A bump does not reach the fork intact (the sync keeps the fork's lockfile, `npm ci` fails). Port it to the fork before the upstream PR merges.
 
