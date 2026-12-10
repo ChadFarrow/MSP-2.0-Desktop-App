@@ -51,7 +51,7 @@ Read before changing hosted feeds, Podcast Index or podping calls, domains or em
 - "v4vmusic did not update": compare `feedUrl` in `https://v4vmusic.com/api/albums?search=<title>` with the pinged URL. A row at `msp.podtards.com` ignores canonical pings; one ping at the old URL fixes it (v4vmusic follows the 301).
 
 ## Nostr feed pointer (`api/feed/[npub]/[guid].ts`)
-302s to the `url` tag of the newest kind-1063 event for the npub and GUID. It asks four relays, and it uses only an event that `verifyEvent` (nostr-tools) accepts, whose `pubkey` is the npub in the path and whose first `d` tag is the GUID: a relay need not apply the REQ filter, so the handler checks each event itself. The URL must be https, on any host the owner names. Relay sockets read at most 1 MiB per message (`maxPayload`) and 20 messages, and send `USER_AGENT`. It redirects and never fetches the URL itself. Pins: `api/feed/[npub]/guid-pointer.test.ts` (a local relay on 127.0.0.1).
+302s to the `url` tag of the newest kind-1063 event for the npub and GUID. It asks three relays (`relay.damus.io`, `relay.primal.net`, `nos.lol`), and it uses only an event that `verifyEvent` (nostr-tools) accepts, whose `pubkey` is the npub in the path and whose first `d` tag is the GUID: a relay need not apply the REQ filter, so the handler checks each event itself. The URL must be https, on any host the owner names. Relay sockets read at most 1 MiB per message (`maxPayload`) and 20 messages, and send `USER_AGENT`. It redirects and never fetches the URL itself. Pins: `api/feed/[npub]/guid-pointer.test.ts` (a local relay on 127.0.0.1).
 
 ## Email magic-link ownership
 A third owner type beside edit token and Nostr; not experimental.

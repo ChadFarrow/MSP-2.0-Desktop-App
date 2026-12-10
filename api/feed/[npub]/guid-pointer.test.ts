@@ -125,7 +125,7 @@ describe('/api/feed/{npub}/{guid}', () => {
 
   it('asks each relay for kind 1063 by this author and this d tag', async () => {
     await get(npub, GUID);
-    expect(filters).toHaveLength(4);
+    expect(filters).toHaveLength(3);
     for (const filter of filters) {
       expect(filter).toMatchObject({ kinds: [1063], authors: [pubkey], '#d': [GUID] });
     }
@@ -240,7 +240,7 @@ describe('/api/feed/{npub}/{guid}', () => {
 
   it('names MSP in the User-Agent of every relay socket', async () => {
     await get(npub, GUID);
-    expect(connections).toHaveLength(4);
+    expect(connections.map((c) => c.relay).sort()).toEqual(['nos.lol', 'relay.damus.io', 'relay.primal.net']);
     for (const { userAgent } of connections) expect(userAgent).toBe(USER_AGENT);
   });
 
