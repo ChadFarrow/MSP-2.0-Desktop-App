@@ -1,8 +1,9 @@
-# Runs the checks that Vercel doesn't.
+# The PR check: build, test and lint.
 #
-# Vercel's build posts a green check on every PR, which reads like "CI passed" but
-# only means `npm run build` succeeded. Nothing ran the 475 unit tests or ESLint, so
-# a PR could break every test and still merge green. That's what this fixes.
+# Vercel builds only master and ui-batch (vercel.json git.deploymentEnabled, since
+# 2026-12-13), so this job is the only check a PR gets. Vercel's build once posted a
+# green check on every PR, which read like "CI passed" but only meant `npm run build`
+# succeeded; nothing ran the unit tests or ESLint. That's what this job is for.
 name: CI
 
 on:

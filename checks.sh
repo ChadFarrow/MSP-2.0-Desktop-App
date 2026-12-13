@@ -35,8 +35,10 @@
 #   - api/_utils/feedCorpus.network.test.ts: live network, opt-in through
 #     MSP_FEED_CORPUS=1, so this file unsets that variable.
 #   - npm audit: it asks the registry. deps-check.mjs runs it every week.
-#   - the Vercel build and deploy: Vercel posts its own check on every PR, and
-#     the merge waits for the PR's checks (rule 7, `gh pr checks --watch`).
+#   - the Vercel build and deploy: Vercel builds only master and ui-batch
+#     (vercel.json git.deploymentEnabled), so a PR gets no Vercel check. ci.yml's
+#     verify job is the PR's build check, and the merge waits for it (rule 7,
+#     `gh pr checks --watch`).
 #   - any browser test: `npm run dev` proxies /api to production, so a
 #     browser run stays the builder's rule 10 test, recorded in notes.md.
 #
