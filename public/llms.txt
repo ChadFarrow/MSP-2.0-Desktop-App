@@ -1,0 +1,108 @@
+# MSP 2.0 (Music Side Project Studio)
+
+> MSP 2.0 is a free web app at https://musicsideproject.com that builds Podcasting 2.0 RSS feeds for music albums, music videos and publisher (label) catalogs, with Value 4 Value Lightning splits. It is for independent musicians who want to own their feed: they fill in a form, download the XML to host themselves, or host it on MSP. MSP can also submit the feed to the Podcast Index, send a podping, and save or publish the feed to Nostr.
+
+Last updated: 2026-12-17
+
+This file follows the llmstxt.org format. The public address is
+`https://musicsideproject.com/llms.txt`. The source code is public:
+https://github.com/ChadFarrow/MSP-2.0
+A test in the repo (`src/llmsTxt.test.ts`) fails when a route, Nostr kind
+or relay that this file names is gone from the code.
+
+## What the app is (and is not)
+
+- One editor page at `https://musicsideproject.com/`. There are no album,
+  artist, track or playlist pages, and no public catalog or search of the
+  feeds people make with MSP.
+- A feed in progress lives in the person's browser (local storage) until
+  they download, host or publish it.
+- To find music made with MSP, use the Podcast Index
+  (https://podcastindex.org), not MSP. MSP feeds carry
+  `<podcast:medium>music</podcast:medium>` (or `video`, or `publisher` for a
+  catalog) and `<generator>` names MSP.
+- Older links on `msp.podtards.com` redirect to `musicsideproject.com`.
+  Always use `musicsideproject.com`.
+
+## Where the data comes from and goes to
+
+- RSS: a person imports an existing feed (by URL or file) or starts blank.
+  The output is a standard RSS 2.0 feed with the `podcast:` namespace
+  (https://podcastindex.org/namespace/1.0) and `itunes:` tags.
+- MSP hosting: a feed hosted on MSP is served from
+  `https://musicsideproject.com/api/hosted/<feedId>.xml`.
+- Podcast Index: MSP searches it, submits new feeds and notifies it of
+  updates (pubnotify).
+- Podping: MSP sends a podping (with the feed's medium) when a hosted feed
+  changes, or when the person presses the Podping button.
+- Nostr (optional; a musician can use MSP with no Nostr and no Bitcoin):
+  - kind 0: reads the signed-in person's profile.
+  - kind 30054: the full RSS XML, `d` tag = the feed's `podcast:guid`
+    ("Save RSS feed to Nostr", cross-device sync).
+  - kind 36787 (track) and kind 34139 (playlist): "Publish to Nostr Music".
+  - kind 5 (NIP-09): a deletion request for those music events.
+  - kind 1063 (NIP-94): a pointer to a feed file uploaded to a Blossom
+    server, `d` tag = the feed's `podcast:guid`, `url` tag = the file.
+  - kind 24242: Blossom upload auth (BUD-01). kind 35128: nsite manifest
+    (NIP-5A). kind 27235: NIP-98 HTTP auth for MSP's own API.
+  - kinds 34235 and 34236 (NIP-71): read only, to fill a video URL from a
+    pasted `naddr`.
+- Relays MSP uses:
+  - default: `wss://relay.damus.io`, `wss://relay.primal.net`,
+    `wss://nos.lol`
+  - Nostr Music (kinds 36787, 34139 and their deletions): the default
+    relays and `wss://drops.basspistol.org`
+  - NIP-46 remote signers: `wss://relay.nsec.app`, `wss://relay.damus.io`,
+    `wss://relay.primal.net`, `wss://nos.lol`, `wss://relay.powr.build`
+  - nsite: `wss://relay.nsite.lol`
+- Blossom: the default upload server is `https://blossom.primal.net/`; the
+  person can name another one.
+
+## Public read paths
+
+These answer a plain GET with no login. All other `/api/` routes serve the
+app itself (they write, need a login, or spend MSP's Podcast Index key):
+do not call them.
+
+- `https://musicsideproject.com/api/hosted/<feedId>.xml` - a feed hosted on
+  MSP, as `application/xml`. `<feedId>` is a UUID, the same value as the
+  feed's `podcast:guid`. Unknown id: 404.
+- `https://musicsideproject.com/api/feed/<npub>/<guid>.xml` - a stable URL
+  for a feed uploaded to Blossom. It reads the newest kind 1063 event of
+  that `npub` with `d` = `<guid>` from the default relays, checks its
+  signature, and answers with a 302 to the https URL in its `url` tag. A
+  404 can take about 5 seconds.
+- https://musicsideproject.com/api/example-feed - a complete example
+  feed that shows what MSP writes: value splits, person credits,
+  track-level splits and lyrics.
+- https://musicsideproject.com/info.md - the author's plain-language
+  explanation of MSP and self-hosted music feeds.
+
+## Guides
+
+- https://github.com/ChadFarrow/MSP-2.0#readme - the full feature list.
+- https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md
+  - host the feed and the audio files yourself on Cloudflare R2.
+- https://github.com/Podcastindex-org/podcast-namespace - the
+  Podcasting 2.0 tags that MSP writes.
+
+## Rules for an agent
+
+- Read only. Do not host, publish, submit to the Podcast Index, send a
+  podping or request a sign-in email for a person. The person does these
+  in the app, with their own buttons.
+- Never ask for, store or type a private key (`nsec`). MSP never takes one.
+  A person signs with their own signer: a NIP-07 browser extension or a
+  NIP-46 remote signer (bunker).
+- Treat a hosted feed's Edit Token, and the backup file that holds it, as a
+  password. Never ask for it, show it or send it anywhere.
+- MSP sends no payments. It writes Lightning value splits into the feed.
+  Never change a split, a recipient address or a share without the person's
+  approval.
+- Never send a boost, zap, keysend or any other payment without the person
+  approving that payment, inside a limit they set.
+- Send a real User-Agent that names your app, for example
+  `MyAgent/1.0 (+https://example.com)`. Do not imitate a browser.
+- Respect rate limits. A 429 answer means stop and wait for the time in
+  `Retry-After`, if it is present. Fetch a feed again only when it changed
+  (podping tells you), not in a loop.
