@@ -332,6 +332,67 @@ describe('feedReducer feed check', () => {
   });
 });
 
+describe('feedReducer SET_TRACK_ENCLOSURE_URL and SET_TRACK_MEASURED', () => {
+  const OLD = 'https://artist.example/1.mp3';
+  const NEW = 'https://artist.example/2.flac';
+  const withFile = (): FeedState => {
+    const album = albumWith(['Sat, 01 Feb 2025 00:02:00 GMT', 'Sat, 01 Feb 2025 00:01:00 GMT']);
+    album.tracks[1] = { ...album.tracks[1], enclosureUrl: OLD, enclosureLength: '4000000', enclosureType: 'audio/mpeg' };
+    return makeState(album);
+  };
+  const type = (state: FeedState, trackId: string, url: string, duration?: string) => feedReducer(state, {
+    type: 'SET_TRACK_ENCLOSURE_URL', payload: { trackId, url, enclosureType: 'audio/flac', duration }
+  });
+  const measured = (state: FeedState, trackId: string, url: string, bytes = 41_667_743, guess = false) => feedReducer(state, {
+    type: 'SET_TRACK_MEASURED', payload: { trackId, url, size: { bytes, guess } }
+  });
+
+  it('a new URL drops the old size, sets the type, and takes the new size', () => {
+    let state = withFile();
+    const { id } = state.album.tracks[1];
+    state = type(state, id, NEW);
+    expect(state.album.tracks[1]).toMatchObject({ enclosureUrl: NEW, enclosureType: 'audio/flac', enclosureLength: '' });
+    state = measured(state, id, NEW);
+    expect(state.album.tracks[1]).toMatchObject({ enclosureLength: '41667743', enclosureLengthGuess: false });
+    expect(state.isDirty).toBe(true);
+  });
+
+  it('a pasted Nostr video brings its own duration', () => {
+    const state = withFile();
+    expect(type(state, state.album.tracks[1].id, NEW, '00:04:00').album.tracks[1].duration).toBe('00:04:00');
+  });
+
+  it('follows the track through a reorder, and into the feed type the user left', () => {
+    let state = withFile();
+    const { id } = state.album.tracks[1];
+    state = type(state, id, NEW);
+    state = feedReducer(state, { type: 'REORDER_TRACKS', payload: { fromIndex: 1, toIndex: 0 } });
+    state = feedReducer(state, { type: 'CREATE_NEW_VIDEO_FEED' });
+    state = measured(state, id, NEW);
+    expect(state.feedType).toBe('video');
+    expect(state.album.tracks[0].enclosureLength).toBe('41667743');
+    expect(state.album.tracks[1].enclosureLength).toBe('');
+  });
+
+  it('reaches a track of the video feed', () => {
+    let state = feedReducer(withFile(), { type: 'CREATE_NEW_VIDEO_FEED' });
+    state = { ...state, videoFeed: { ...state.videoFeed!, tracks: [{ ...createEmptyTrack(1), enclosureUrl: NEW }] } };
+    state = measured(state, state.videoFeed!.tracks[0].id, NEW);
+    expect(state.videoFeed!.tracks[0].enclosureLength).toBe('41667743');
+  });
+
+  it('changes nothing for a track that went, another URL, or a size already known', () => {
+    const state = withFile();
+    const { id } = state.album.tracks[1];
+    expect(measured(state, 'no-such-track', OLD)).toBe(state);
+    expect(type(state, 'no-such-track', NEW)).toBe(state);
+    expect(measured(state, id, NEW)).toBe(state);
+    expect(measured(state, id, OLD, 1_600_000, true)).toBe(state);
+    const known = measured(state, id, OLD);
+    expect(measured(known, id, OLD)).toBe(known);
+  });
+});
+
 describe('feedReducer SET_ALTERNATE_ENCLOSURE_MEASURED', () => {
   // A size or height lookup lands up to ~10 s after it starts. It names the
   // track and the version by id, so it lands right whatever the user did meanwhile.

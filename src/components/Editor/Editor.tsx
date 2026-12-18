@@ -2,11 +2,11 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFeed } from '../../store/feedStore';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
-import { LANGUAGES, PERSON_GROUPS, PERSON_ROLES, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
-import type { PersonGroup } from '../../types/feed';
+import { LANGUAGES, PERSON_GROUPS, PERSON_ROLES, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
+import type { PersonGroup, Track } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { detectAddressType } from '../../utils/addressUtils';
-import { getMediaDuration, secondsToHHMMSS, formatDuration, getAudioMimeType, isKnownAudioFormat, resolveMediaSize, hhmmssToSeconds, AUDIO_EXTENSION_LIST } from '../../utils/audioUtils';
+import { getMediaDuration, secondsToHHMMSS, formatDuration, getAudioMimeType, isKnownAudioFormat, measureMediaSize, resolveMediaSize, hhmmssToSeconds, AUDIO_EXTENSION_LIST } from '../../utils/audioUtils';
 import { getVideoMimeType } from '../../utils/videoUtils';
 import { isNaddrString, resolveNostrVideo } from '../../utils/nostrVideoConverter';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
@@ -26,6 +26,7 @@ import { AddRecipientSelect } from '../AddRecipientSelect';
 import { RecipientsList } from '../RecipientsList';
 import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
+import { LargerImageOffer } from '../LargerImageOffer';
 import { PodcastImagesList } from '../PodcastImagesList';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
 import { AdditionalPublishers } from './AdditionalPublishers';
@@ -36,6 +37,9 @@ import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
 import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
+import { EnclosureSizeNote } from './EnclosureSizeNote';
+
+const WEB_URL_RE = /^https?:\/\//i;
 
 // Roles Reference Modal
 function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -279,6 +283,43 @@ export function Editor() {
     ? newGuidTracks[0].title ? `"${newGuidTracks[0].title}"` : `this ${isVideo ? 'video' : 'track'}`
     : `${newGuidTracks.length} ${isVideo ? 'videos' : 'tracks'}`;
 
+  // Reads a track's file and reports what it found by track id and URL, because
+  // the user can reorder or edit while it runs. The size falls back to a marked
+  // guess, from `duration` when the file's own can't be read.
+  const measureFile = async (trackId: string, url: string, { duration, readDuration, readSize }: {
+    duration: string | undefined;
+    readDuration: boolean;
+    readSize: boolean;
+  }) => {
+    let seconds = hhmmssToSeconds(duration);
+    if (readDuration) {
+      // The Media API works for both audio and video, and needs no CORS
+      const found = await getMediaDuration(url);
+      if (found !== null) {
+        seconds = found;
+        dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, duration: secondsToHHMMSS(found) } });
+      }
+    }
+    if (readSize) {
+      const size = await resolveMediaSize(url, seconds);
+      dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size } });
+    }
+  };
+
+  // "Check again" on a guessed size. True when the file could be read this time.
+  const checkSize = async (trackId: string): Promise<boolean> => {
+    const url = album.tracks.find(track => track.id === trackId)?.enclosureUrl;
+    const bytes = url ? await measureMediaSize(url) : null;
+    if (!url || bytes === null) return false;
+    dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size: { bytes, guess: false } } });
+    return true;
+  };
+
+  const setEnclosureUrl = (track: Track, url: string) => dispatch({
+    type: 'SET_TRACK_ENCLOSURE_URL',
+    payload: { trackId: track.id, url, enclosureType: isVideo ? getVideoMimeType(url) : getAudioMimeType(url) }
+  });
+
   const toggleTrackCollapse = (trackId: string) => {
     setCollapsedTracks(prev => ({
       ...prev,
@@ -302,9 +343,9 @@ export function Editor() {
     <>
       <div className="main-content">
         <div className="editor-panel">
-          <FeedCheckPanel knownFeeds={state.knownFeeds} />
+          <FeedCheckPanel knownFeeds={state.knownFeeds} onCheckSize={checkSize} />
           {/* Album/Video Info Section */}
-          <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
+          <Section id="section-info" title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
               <div className="form-group">
                 <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} /></label>
@@ -465,7 +506,7 @@ export function Editor() {
           </Section>
 
           {/* Artwork Section */}
-          <Section title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>
+          <Section id="section-artwork" title={isVideo ? "Video Artwork" : "Album Artwork"} icon={isVideo ? "🎬" : "🎨"}>
             <ArtworkFields
               imageUrl={album.imageUrl}
               imageTitle={album.imageTitle}
@@ -483,7 +524,7 @@ export function Editor() {
           </Section>
 
           {/* Credits Section */}
-          <Section title="Credits / Persons" icon="&#128100;">
+          <Section id="section-credits" title="Credits / Persons" icon="&#128100;">
             <div className="repeatable-list">
               {album.persons.map((person, personIndex) => (
                 <div key={personIndex} className="repeatable-item">
@@ -561,6 +602,7 @@ export function Editor() {
                         {person.roles.map((role, roleIndex) => (
                           <div key={roleIndex} className="person-role-item" style={{
                             display: 'flex',
+                            flexWrap: 'wrap',
                             alignItems: 'center',
                             gap: '8px',
                             background: 'var(--bg-tertiary)',
@@ -571,30 +613,32 @@ export function Editor() {
                             <select
                               className="form-select"
                               style={{ minWidth: '180px', padding: '8px 12px', fontSize: '14px' }}
-                              value={role.group}
+                              aria-label="Group"
+                              value={personGroupSelect(role.group).value}
                               onChange={e => {
                                 const newGroup = e.target.value as PersonGroup;
-                                const newRole = PERSON_ROLES[newGroup]?.[0]?.value || 'band';
+                                const newRole = firstPersonRole(newGroup);
                                 dispatch({
                                   type: 'UPDATE_PERSON_ROLE',
                                   payload: { personIndex, roleIndex, role: { group: newGroup, role: newRole } }
                                 });
                               }}
                             >
-                              {PERSON_GROUPS.map(g => (
+                              {personGroupSelect(role.group).options.map(g => (
                                 <option key={g.value} value={g.value}>{g.label}</option>
                               ))}
                             </select>
                             <select
                               className="form-select"
                               style={{ minWidth: '200px', padding: '8px 12px', fontSize: '14px' }}
-                              value={role.role}
+                              aria-label="Role"
+                              value={personRoleSelect(role.group, role.role).value}
                               onChange={e => dispatch({
                                 type: 'UPDATE_PERSON_ROLE',
                                 payload: { personIndex, roleIndex, role: { ...role, role: e.target.value } }
                               })}
                             >
-                              {(PERSON_ROLES[role.group] || PERSON_ROLES.music).map(r => (
+                              {personRoleSelect(role.group, role.role).options.map(r => (
                                 <option key={r.value} value={r.value}>{r.label}</option>
                               ))}
                             </select>
@@ -698,7 +742,7 @@ export function Editor() {
           </Section>
 
           {/* Value Block Section */}
-          <Section title="Value Block (Lightning)" icon="&#9889;">
+          <Section id="section-value" title="Value Block (Lightning)" icon="&#9889;">
             <RecipientsList
               recipients={album.value.recipients}
               onUpdate={(index, recipient) => dispatch({
@@ -711,7 +755,7 @@ export function Editor() {
           </Section>
 
           {/* Funding Section */}
-          <Section title="Funding" icon="&#128176;">
+          <Section id="section-funding" title="Funding" icon="&#128176;">
             <FundingFields
               funding={album.funding}
               onUpdate={funding => dispatch({ type: 'UPDATE_ALBUM', payload: { funding } })}
@@ -719,7 +763,7 @@ export function Editor() {
           </Section>
 
           {/* Publisher Section */}
-          <Section title="Publisher Feed (Advanced)" icon="&#127970;">
+          <Section id="section-publisher-feed" title="Publisher Feed (Advanced)" icon="&#127970;">
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
               Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
             </p>
@@ -845,7 +889,7 @@ export function Editor() {
           </Section>
 
           {/* Tracks/Videos Section */}
-          <Section title={isVideo ? "Videos" : "Tracks"} icon={isVideo ? "🎬" : "🎵"}>
+          <Section id="section-tracks" title={isVideo ? "Videos" : "Tracks"} icon={isVideo ? "🎬" : "🎵"}>
             {orderIssue && (
               <div className="track-order-warning">
                 <span>
@@ -925,20 +969,7 @@ export function Editor() {
                         className="form-input"
                         placeholder={isVideo ? "https://example.com/video.mp4" : "https://example.com/track.mp3"}
                         value={track.enclosureUrl || ''}
-                        onChange={e => {
-                          const url = e.target.value;
-                          dispatch({
-                            type: 'UPDATE_TRACK',
-                            payload: { index, track: { enclosureUrl: url } }
-                          });
-                          if (url) {
-                            const mimeType = isVideo ? getVideoMimeType(url) : getAudioMimeType(url);
-                            dispatch({
-                              type: 'UPDATE_TRACK',
-                              payload: { index, track: { enclosureType: mimeType } }
-                            });
-                          }
-                        }}
+                        onChange={e => setEnclosureUrl(track, e.target.value)}
                         onPaste={async e => {
                           const pastedText = e.clipboardData.getData('text').trim();
                           // Detect Nostr naddr strings (video feed only)
@@ -949,19 +980,12 @@ export function Editor() {
                             try {
                               const videoData = await resolveNostrVideo(pastedText);
                               if (videoData) {
-                                const bytes = await resolveMediaSize(videoData.url, hhmmssToSeconds(videoData.duration));
+                                const { url, mimeType, duration } = videoData;
                                 dispatch({
-                                  type: 'UPDATE_TRACK',
-                                  payload: {
-                                    index,
-                                    track: {
-                                      enclosureUrl: videoData.url,
-                                      enclosureType: videoData.mimeType,
-                                      enclosureLength: String(bytes),
-                                      ...(videoData.duration && { duration: videoData.duration }),
-                                    }
-                                  }
+                                  type: 'SET_TRACK_ENCLOSURE_URL',
+                                  payload: { trackId: track.id, url, enclosureType: mimeType, duration }
                                 });
+                                await measureFile(track.id, url, { duration, readDuration: false, readSize: true });
                               }
                             } catch (err) {
                               const msg = err instanceof Error ? err.message : 'Failed to resolve Nostr video';
@@ -972,63 +996,27 @@ export function Editor() {
                             return;
                           }
                           const url = pastedText;
-                          if (url && url.startsWith('http')) {
+                          if (WEB_URL_RE.test(url)) {
                             e.preventDefault();
                             const isNewUrl = url !== track.enclosureUrl;
                             // Update the URL field immediately
-                            dispatch({
-                              type: 'UPDATE_TRACK',
-                              payload: { index, track: { enclosureUrl: url } }
+                            setEnclosureUrl(track, url);
+                            void measureFile(track.id, url, {
+                              duration: track.duration,
+                              readDuration: isNewUrl || !track.duration,
+                              readSize: isNewUrl || !track.enclosureLength
                             });
-                            const mimeType = isVideo ? getVideoMimeType(url) : getAudioMimeType(url);
-                            dispatch({
-                              type: 'UPDATE_TRACK',
-                              payload: { index, track: { enclosureType: mimeType } }
-                            });
-                            // Fetch duration using unified Media API (works for both audio and video)
-                            let durationSeconds: number | null = null;
-                            if (isNewUrl || !track.duration) {
-                              durationSeconds = await getMediaDuration(url);
-                              if (durationSeconds !== null) {
-                                dispatch({
-                                  type: 'UPDATE_TRACK',
-                                  payload: { index, track: { duration: secondsToHHMMSS(durationSeconds) } }
-                                });
-                              }
-                            }
-                            // Measure the real file size; falls back to an estimate if the host blocks us
-                            if (isNewUrl || !track.enclosureLength) {
-                              const bytes = await resolveMediaSize(url, durationSeconds ?? hhmmssToSeconds(track.duration));
-                              dispatch({
-                                type: 'UPDATE_TRACK',
-                                payload: { index, track: { enclosureLength: String(bytes) } }
-                              });
-                            }
                           }
                         }}
-                        onBlur={async e => {
+                        onBlur={e => {
                           const url = e.target.value;
-                          if (url && url.startsWith('http')) {
-                            // Fetch duration using unified Media API (works for both audio and video)
-                            let durationSeconds: number | null = null;
-                            if (!track.duration) {
-                              durationSeconds = await getMediaDuration(url);
-                              if (durationSeconds !== null) {
-                                dispatch({
-                                  type: 'UPDATE_TRACK',
-                                  payload: { index, track: { duration: secondsToHHMMSS(durationSeconds) } }
-                                });
-                              }
-                            }
-                            // Measure the real file size; falls back to an estimate if the host blocks us
-                            if (!track.enclosureLength) {
-                              const bytes = await resolveMediaSize(url, durationSeconds ?? hhmmssToSeconds(track.duration));
-                              dispatch({
-                                type: 'UPDATE_TRACK',
-                                payload: { index, track: { enclosureLength: String(bytes) } }
-                              });
-                            }
-                          }
+                          if (!WEB_URL_RE.test(url.trim())) return;
+                          void measureFile(track.id, url, {
+                            duration: track.duration,
+                            // Typed over another file's URL: its duration is not this file's.
+                            readDuration: !track.duration || !!track.originalEnclosure,
+                            readSize: !track.enclosureLength
+                          });
                         }}
                       />
                       {isVideo && resolvingNaddr[index] && (
@@ -1051,6 +1039,11 @@ export function Editor() {
                           URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}). Podcast apps may not play it.
                         </div>
                       )}
+                      <EnclosureSizeNote
+                        track={track}
+                        label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                        onCheck={() => checkSize(track.id)}
+                      />
                       {track.enclosureUrl && (
                         isVideo ? (
                           <video
@@ -1203,6 +1196,11 @@ export function Editor() {
                           type: 'UPDATE_TRACK',
                           payload: { index, track: { trackArtUrl: e.target.value } }
                         })}
+                      />
+                      <LargerImageOffer
+                        url={track.trackArtUrl}
+                        label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                        onUse={trackArtUrl => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { trackArtUrl } } })}
                       />
                     </div>
                     <PodcastImagesList
@@ -1391,6 +1389,7 @@ export function Editor() {
                                   {person.roles.map((role, roleIndex) => (
                                     <div key={roleIndex} style={{
                                       display: 'flex',
+                                      flexWrap: 'wrap',
                                       alignItems: 'center',
                                       gap: '8px',
                                       background: 'var(--bg-tertiary)',
@@ -1401,30 +1400,32 @@ export function Editor() {
                                       <select
                                         className="form-select"
                                         style={{ minWidth: '180px', padding: '8px 12px', fontSize: '14px' }}
-                                        value={role.group}
+                                        aria-label="Group"
+                                        value={personGroupSelect(role.group).value}
                                         onChange={e => {
                                           const newGroup = e.target.value as PersonGroup;
-                                          const newRole = PERSON_ROLES[newGroup]?.[0]?.value || 'band';
+                                          const newRole = firstPersonRole(newGroup);
                                           dispatch({
                                             type: 'UPDATE_TRACK_PERSON_ROLE',
                                             payload: { trackIndex: index, personIndex, roleIndex, role: { group: newGroup, role: newRole } }
                                           });
                                         }}
                                       >
-                                        {PERSON_GROUPS.map(g => (
+                                        {personGroupSelect(role.group).options.map(g => (
                                           <option key={g.value} value={g.value}>{g.label}</option>
                                         ))}
                                       </select>
                                       <select
                                         className="form-select"
                                         style={{ minWidth: '200px', padding: '8px 12px', fontSize: '14px' }}
-                                        value={role.role}
+                                        aria-label="Role"
+                                        value={personRoleSelect(role.group, role.role).value}
                                         onChange={e => dispatch({
                                           type: 'UPDATE_TRACK_PERSON_ROLE',
                                           payload: { trackIndex: index, personIndex, roleIndex, role: { ...role, role: e.target.value } }
                                         })}
                                       >
-                                        {(PERSON_ROLES[role.group] || PERSON_ROLES.music).map(r => (
+                                        {personRoleSelect(role.group, role.role).options.map(r => (
                                           <option key={r.value} value={r.value}>{r.label}</option>
                                         ))}
                                       </select>

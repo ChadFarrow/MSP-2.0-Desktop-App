@@ -181,6 +181,7 @@ api/
 ├── pisubmit.ts                     # Podcast Index feed submission
 ├── podping.ts                      # Manual podping broadcast (rate-limited)
 ├── podping-verify.ts               # Check a podping landed on Hive
+├── media-size.ts                   # Size of a media file the browser can't read
 ├── proxy-feed.ts                   # Feed proxy for CORS
 ├── pubnotify.ts                    # Podcast Index pub notification
 └── verify-feed-url.ts              # Feed reachability check

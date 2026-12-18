@@ -1,4 +1,5 @@
 import type { Album, Track, Person, ValueRecipient, PublisherFeed } from '../types/feed';
+import { SPEC_DEFAULT_PERSON_ROLE } from '../types/feed';
 import type { NostrEvent, SavedAlbumInfo, NostrMusicTrackInfo, NostrMusicAlbumGroup, PublishedTrackRef } from '../types/nostr';
 import { generateRssFeed, generatePublisherRssFeed } from './xmlGenerator';
 import { parseRssFeed } from './xmlParser';
@@ -469,9 +470,9 @@ export async function fetchNostrMusicTracks(
 // Convert persons array to Credits section string
 function formatCreditsFromPersons(persons: Person[]): string {
   if (!persons || persons.length === 0) return '';
-  // For each person, list all their roles
+  // For each person, list all their roles; a tag with no role means host (the spec)
   return persons
-    .map(p => `${p.name}: ${p.roles.map(r => r.role).join(', ')}`)
+    .map(p => `${p.name}: ${p.roles.map(r => r.role || SPEC_DEFAULT_PERSON_ROLE).join(', ')}`)
     .join('\n');
 }
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateRssFeed, generatePublisherRssFeed } from './xmlGenerator';
 import { parseRssFeed } from './xmlParser';
 import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyTrack } from '../types/feed';
+import type { PersonGroup } from '../types/feed';
 
 describe('xmlGenerator publisher reference', () => {
   it('includes podcast:publisher tag when publisher is set', () => {
@@ -242,6 +243,17 @@ describe('OP3 round-trip', () => {
 
 describe('Person npub attribute', () => {
   const sampleNpub = 'npub1xtscya34g58tk0z605fvr788k263gsu6cy9x0mhnm87echrgufzsevkk5s';
+
+  it('writes a taxonomy group with its space, and no group or role that is empty', () => {
+    const album = createEmptyAlbum();
+    album.persons = [
+      { name: 'Composer', roles: [{ group: 'audio post-production', role: 'composer' }] },
+      { name: 'Unset', roles: [{ group: '' as PersonGroup, role: '' }] }
+    ];
+    const xml = generateRssFeed(album);
+    expect(xml).toContain('<podcast:person group="audio post-production" role="composer">Composer</podcast:person>');
+    expect(xml).toContain('<podcast:person>Unset</podcast:person>');
+  });
 
   it('emits npub attribute on podcast:person when set', () => {
     const album = createEmptyAlbum();
@@ -495,10 +507,10 @@ describe('XML escaping at every interpolation site', () => {
     expect(xml).toContain('<itunes:duration>00:03:00 &amp; more</itunes:duration>');
   });
 
-  it('escapes the guid= and feedGuid= attributes of podcast:pinned', () => {
+  it('escapes the itemGuid= and feedGuid= attributes of podcast:pinned', () => {
     const album = createEmptyAlbum();
     album.tracks = [{ ...createEmptyTrack(1), guid: 'a & "b"', pinned: true }];
-    expect(generateRssFeed(album)).toContain('<podcast:pinned guid="a &amp; &quot;b&quot;" />');
+    expect(generateRssFeed(album)).toContain('<podcast:pinned itemGuid="a &amp; &quot;b&quot;" />');
 
     const publisher = createEmptyPublisherFeed();
     publisher.remoteItems = [{ feedGuid: 'a & "b"', pinned: true }];

@@ -1,24 +1,32 @@
 // MSP 2.0 - Feed Type Definitions (Demu Template Compatible)
+import { MSP_GENERATOR } from '../utils/feedFormat';
 
 // Feed type enum
 export type FeedType = 'album' | 'video' | 'publisher';
 
-// All person groups from Podcasting 2.0 taxonomy + custom 'music' group
+// All person groups of the Podcasting 2.0 taxonomy (podcast-namespace
+// taxonomy.json), in lowercase, + the custom 'music' group. The spec compares
+// group and role case-insensitively; every value MSP writes is lowercase.
 export type PersonGroup =
   | 'music'
-  | 'creative-direction'
+  | 'creative direction'
   | 'cast'
   | 'writing'
-  | 'audio-production'
-  | 'audio-post-production'
+  | 'audio production'
+  | 'audio post-production'
   | 'administration'
   | 'visuals'
   | 'community'
-  | 'misc'
-  | 'video-production'
-  | 'video-post-production';
+  | 'misc.'
+  | 'video production'
+  | 'video post-production';
 
-// A single group+role pair
+// A single group+role pair, as the <podcast:person> tag carries it.
+// Both hold the imported text as written (any case, or a value not in the
+// lists below), and '' when the tag had no such attribute: the generator then
+// writes none, and apps read the spec default (cast / host). They stay
+// required strings, not optional: the Desktop fork's own CreditsSection.tsx
+// indexes PERSON_ROLES[role.group].
 export interface PersonRole {
   group: PersonGroup;
   role: string;
@@ -227,6 +235,9 @@ export interface PublisherReference {
   rel?: string;
 }
 
+/** What a track says about its main file. */
+export type TrackEnclosure = Pick<Track, 'enclosureUrl' | 'enclosureLength' | 'enclosureType' | 'enclosureLengthGuess'>;
+
 export interface Track {
   id: string;
   trackNumber: number;
@@ -239,6 +250,13 @@ export interface Track {
   enclosureUrl: string;
   enclosureLength: string;
   enclosureType: string;
+  /**
+   * Editor only, never in the XML. True: enclosureLength is MSP's guess, because
+   * nobody could read the real size. False: measured. Absent: the feed stated it.
+   */
+  enclosureLengthGuess?: boolean;
+  /** Editor only, never in the XML: the file before its URL was edited. See utils/enclosureSize.ts. */
+  originalEnclosure?: TrackEnclosure;
   duration: string;
   explicit: boolean;
   trackArtUrl?: string;
@@ -521,7 +539,7 @@ export const createEmptyAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -564,7 +582,7 @@ export const createEmptyVideoAlbum = (): Album => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -653,7 +671,7 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   description: '',
   link: '',
   language: 'en',
-  generator: 'MSP 2.0 - Music Side Project Studio',
+  generator: MSP_GENERATOR,
   pubDate: new Date().toUTCString(),
   lastBuildDate: new Date().toUTCString(),
   podcastGuid: crypto.randomUUID(),
@@ -702,17 +720,17 @@ export const ITUNES_CATEGORIES = [
 // Person groups - Podcasting 2.0 taxonomy + custom 'music' group
 export const PERSON_GROUPS: { value: PersonGroup; label: string }[] = [
   { value: 'music', label: 'Music' },
-  { value: 'creative-direction', label: 'Creative Direction' },
+  { value: 'creative direction', label: 'Creative Direction' },
   { value: 'cast', label: 'Cast' },
   { value: 'writing', label: 'Writing' },
-  { value: 'audio-production', label: 'Audio Production' },
-  { value: 'audio-post-production', label: 'Audio Post-Production' },
+  { value: 'audio production', label: 'Audio Production' },
+  { value: 'audio post-production', label: 'Audio Post-Production' },
   { value: 'administration', label: 'Administration' },
   { value: 'visuals', label: 'Visuals' },
   { value: 'community', label: 'Community' },
-  { value: 'misc', label: 'Misc.' },
-  { value: 'video-production', label: 'Video Production' },
-  { value: 'video-post-production', label: 'Video Post-Production' }
+  { value: 'misc.', label: 'Misc.' },
+  { value: 'video production', label: 'Video Production' },
+  { value: 'video post-production', label: 'Video Post-Production' }
 ];
 
 // Person roles by group - Podcasting 2.0 taxonomy + custom music roles
@@ -728,7 +746,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'musician', label: 'Musician' }
   ],
   // Official taxonomy groups
-  'creative-direction': [
+  'creative direction': [
     { value: 'director', label: 'Director' },
     { value: 'assistant director', label: 'Assistant Director' },
     { value: 'executive producer', label: 'Executive Producer' },
@@ -766,7 +784,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'transcriber', label: 'Transcriber' },
     { value: 'logger', label: 'Logger' }
   ],
-  'audio-production': [
+  'audio production': [
     { value: 'studio coordinator', label: 'Studio Coordinator' },
     { value: 'technical director', label: 'Technical Director' },
     { value: 'technical manager', label: 'Technical Manager' },
@@ -774,7 +792,7 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
     { value: 'remote recording engineer', label: 'Remote Recording Engineer' },
     { value: 'post production engineer', label: 'Post Production Engineer' }
   ],
-  'audio-post-production': [
+  'audio post-production': [
     { value: 'audio editor', label: 'Audio Editor' },
     { value: 'sound designer', label: 'Sound Designer' },
     { value: 'foley artist', label: 'Foley Artist' },
@@ -799,21 +817,101 @@ export const PERSON_ROLES: Record<PersonGroup, { value: string; label: string }[
   'community': [
     { value: 'social media manager', label: 'Social Media Manager' }
   ],
-  'misc': [
+  'misc.': [
     { value: 'consultant', label: 'Consultant' },
     { value: 'intern', label: 'Intern' }
   ],
-  'video-production': [
+  'video production': [
     { value: 'camera operator', label: 'Camera Operator' },
     { value: 'lighting designer', label: 'Lighting Designer' },
     { value: 'camera grip', label: 'Camera Grip' },
     { value: 'assistant camera', label: 'Assistant Camera' }
   ],
-  'video-post-production': [
+  'video post-production': [
     { value: 'editor', label: 'Editor' },
     { value: 'assistant editor', label: 'Assistant Editor' }
   ]
 };
+
+// What apps read for a <podcast:person> without the attribute (the spec's defaults).
+export const SPEC_DEFAULT_PERSON_GROUP: PersonGroup = 'cast';
+export const SPEC_DEFAULT_PERSON_ROLE = 'host';
+
+// The hyphen forms MSP wrote until 2026-12. taxonomy.json names these groups
+// with a space ("Creative Direction") and "Misc." with a full stop, so an app
+// that checks a group against the taxonomy knew none of them.
+export const LEGACY_PERSON_GROUPS: Readonly<Record<string, PersonGroup>> = {
+  'creative-direction': 'creative direction',
+  'audio-production': 'audio production',
+  'audio-post-production': 'audio post-production',
+  'misc': 'misc.',
+  'video-production': 'video production',
+  'video-post-production': 'video post-production'
+};
+
+/** An old MSP hyphen group becomes its taxonomy name; any other text stays as written. */
+export function migratePersonGroup(raw: string): PersonGroup {
+  const key = raw.trim().toLowerCase();
+  // hasOwn, not `in`: a group named "constructor" would otherwise read Object's.
+  return (Object.hasOwn(LEGACY_PERSON_GROUPS, key) ? LEGACY_PERSON_GROUPS[key] : raw) as PersonGroup;
+}
+
+/** The known group that `group` names, compared case-insensitively as the spec says. */
+export function findPersonGroup(group: string): PersonGroup | undefined {
+  const key = group.trim().toLowerCase();
+  return PERSON_GROUPS.find(g => g.value === key)?.value;
+}
+
+/** The roles the editor offers: an unset group is the spec's cast, an unknown one gets the music roles. */
+export function personRolesFor(group: string): { value: string; label: string }[] {
+  if (!group.trim()) return PERSON_ROLES[SPEC_DEFAULT_PERSON_GROUP];
+  return PERSON_ROLES[findPersonGroup(group) ?? 'music'];
+}
+
+/**
+ * The role a row gets when the user picks a group: none for Not set (an
+ * unset group with a role reads as cast / that role), else the group's first
+ * role, the music roles' first for a group in no list.
+ */
+export function firstPersonRole(group: string): string {
+  if (!group.trim()) return '';
+  return personRolesFor(group)[0]?.value ?? '';
+}
+
+/** The known role that `role` names within the roles of `group`, compared case-insensitively. */
+export function findPersonRole(group: string, role: string): string | undefined {
+  const key = role.trim().toLowerCase();
+  if (!key) return undefined;
+  return personRolesFor(group).find(r => r.value.toLowerCase() === key)?.value;
+}
+
+export interface PersonSelect {
+  value: string;
+  options: { value: string; label: string }[];
+}
+
+// The group and role selects of a role row. They show what the feed holds: a
+// value in another case selects its known option (the stored text stays as
+// written until the user picks another), a value not in the lists gets an
+// option of its own, and an absent attribute gets "Not set".
+export function personGroupSelect(group: string): PersonSelect {
+  if (!group.trim()) {
+    return { value: '', options: [{ value: '', label: 'Not set (Cast)' }, ...PERSON_GROUPS] };
+  }
+  const known = findPersonGroup(group);
+  if (known) return { value: known, options: PERSON_GROUPS };
+  return { value: group, options: [...PERSON_GROUPS, { value: group, label: `${group} (custom)` }] };
+}
+
+export function personRoleSelect(group: string, role: string): PersonSelect {
+  const roles = personRolesFor(group);
+  if (!role.trim()) {
+    return { value: '', options: [{ value: '', label: 'Not set (Host)' }, ...roles] };
+  }
+  const known = findPersonRole(group, role);
+  if (known) return { value: known, options: roles };
+  return { value: role, options: [...roles, { value: role, label: `${role} (custom)` }] };
+}
 
 // Language codes
 export const LANGUAGES = [

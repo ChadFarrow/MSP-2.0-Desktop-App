@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { albumStorage, knownFeedsStorage, STORAGE_KEYS, welcomeStorage } from './storage';
-import { createEmptyAlbum, createEmptyTrack } from '../types/feed';
+import { albumStorage, knownFeedsStorage, publisherStorage, STORAGE_KEYS, welcomeStorage } from './storage';
+import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyTrack } from '../types/feed';
 
 // Vitest runs in node, which has no usable localStorage: stub a Map-backed one.
 function stubLocalStorage() {
@@ -70,5 +70,62 @@ describe('knownFeedsStorage', () => {
       data.set(STORAGE_KEYS.KNOWN_FEEDS, bad);
       expect(knownFeedsStorage.load()).toEqual([]);
     }
+  });
+});
+
+// A draft saved before 2026-12 holds MSP's old hyphen groups. The next load
+// gives them their taxonomy names, so the next save writes those.
+describe('person groups of a stored draft', () => {
+  const oldPerson = (group: string, role: string) => ({ name: 'P', href: '', img: '', npub: '', roles: [{ group, role }] });
+
+  it('renames the old hyphen groups of the album and its tracks, and keeps the rest as stored', () => {
+    const data = stubLocalStorage();
+    const draft = {
+      ...createEmptyAlbum(),
+      persons: [oldPerson('creative-direction', 'producer'), oldPerson('Cast', 'Host'), oldPerson('', '')],
+      tracks: [{ ...createEmptyTrack(1), persons: [oldPerson('misc', 'intern')], overridePersons: true }]
+    };
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify(draft));
+    const album = albumStorage.load()!;
+    expect(album.persons.map(p => p.roles[0])).toEqual([
+      { group: 'creative direction', role: 'producer' },
+      { group: 'Cast', role: 'Host' },
+      { group: '', role: '' }
+    ]);
+    expect(album.tracks[0].persons[0].roles[0]).toEqual({ group: 'misc.', role: 'intern' });
+  });
+
+  it('renames them in a publisher draft too', () => {
+    const data = stubLocalStorage();
+    const draft = { ...createEmptyPublisherFeed(), persons: [oldPerson('video-post-production', 'editor')] };
+    data.set(STORAGE_KEYS.PUBLISHER_DATA, JSON.stringify(draft));
+    expect(publisherStorage.load()!.persons[0].roles[0]).toEqual({ group: 'video post-production', role: 'editor' });
+  });
+
+  it('loads a draft whose roles are not well formed, instead of stopping the app', () => {
+    const data = stubLocalStorage();
+    const draft = {
+      ...createEmptyAlbum(),
+      persons: [
+        { name: 'Number', roles: [{ group: 7, role: null }] },
+        { name: 'Null role', roles: [null] },
+        null,
+        { name: 'Old number', group: 7, role: 8 }
+      ]
+    };
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify(draft));
+    const album = albumStorage.load()!;
+    expect(album.persons.map(p => [p.name, p.roles])).toEqual([
+      ['Number', [{ group: '', role: '' }]],
+      ['Null role', [{ group: '', role: '' }]],
+      ['Old number', [{ group: 'music', role: 'band' }]]
+    ]);
+  });
+
+  it('migrates a person of the oldest format, which held one group and role', () => {
+    const data = stubLocalStorage();
+    const draft = { ...createEmptyAlbum(), persons: [{ name: 'Old', group: 'audio-production', role: 'audio engineer' }] };
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify(draft));
+    expect(albumStorage.load()!.persons[0].roles).toEqual([{ group: 'audio production', role: 'audio engineer' }]);
   });
 });

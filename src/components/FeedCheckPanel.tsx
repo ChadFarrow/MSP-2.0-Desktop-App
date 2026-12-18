@@ -3,6 +3,7 @@ import { useFeed } from '../store/feedStore';
 import { checkFeed, issueLocationLabel, type FeedIssue, type FeedSnapshot } from '../utils/feedChecks';
 import type { KnownFeed } from '../utils/knownFeeds';
 import { LINK_CHECK_LIMIT, type LinkSummary } from '../utils/linkCheck';
+import { CheckSizeButton } from './CheckSizeButton';
 
 // A feed with thousands of tracks can produce thousands of items; past this many a
 // group says how many more there are instead of rendering them all.
@@ -11,6 +12,8 @@ const MAX_ITEMS_SHOWN = 100;
 interface FeedCheckPanelProps {
   /** A prop, not read from the store: the Desktop App forks the store and the Editor, but not this file. */
   knownFeeds?: KnownFeed[];
+  /** Measure a track's file again; resolves to whether that worked. Without it a guessed size gets no button. A prop for the same reason. */
+  onCheckSize?: (trackId: string) => Promise<boolean>;
 }
 
 /**
@@ -19,7 +22,7 @@ interface FeedCheckPanelProps {
  * group is recomputed from the current feed on each render, so an item goes
  * away the moment the user fixes it. Advisory only — nothing here blocks.
  */
-export function FeedCheckPanel({ knownFeeds }: FeedCheckPanelProps) {
+export function FeedCheckPanel({ knownFeeds, onCheckSize }: FeedCheckPanelProps) {
   const { state, dispatch } = useFeed();
   const [showOutdated, setShowOutdated] = useState(false);
   const check = state.feedCheck;
@@ -82,7 +85,7 @@ export function FeedCheckPanel({ knownFeeds }: FeedCheckPanelProps) {
       {nothingToFix && <p className="feed-check-clean">&#10003; Nothing to fix.</p>}
 
       <IssueGroup tone="error" title={'✖ Must fix before publishing'} issues={report.must} feed={feed} />
-      <IssueGroup tone="warning" title={'⚠ Should fix'} issues={report.should} feed={feed} />
+      <IssueGroup tone="warning" title={'⚠ Should fix'} issues={report.should} feed={feed} onCheckSize={onCheckSize} />
 
       {report.outdated.length > 0 && (
         <div className="feed-check-group feed-check-group--info">
@@ -110,25 +113,38 @@ function linkLine(links: LinkSummary, checking: boolean): string {
   return parts.join(' — ') + (checking ? ' · checking…' : '');
 }
 
-function IssueGroup({ tone, title, issues, feed }: { tone: 'error' | 'warning'; title: string; issues: FeedIssue[]; feed: FeedSnapshot }) {
+interface IssueListProps {
+  issues: FeedIssue[];
+  feed: FeedSnapshot;
+  onCheckSize?: FeedCheckPanelProps['onCheckSize'];
+}
+
+function IssueGroup({ tone, title, issues, feed, onCheckSize }: IssueListProps & { tone: 'error' | 'warning'; title: string }) {
   if (issues.length === 0) return null;
   return (
     <div className={`feed-check-group feed-check-group--${tone}`}>
       <h3>{title} ({issues.length})</h3>
-      <IssueList issues={issues} feed={feed} />
+      <IssueList issues={issues} feed={feed} onCheckSize={onCheckSize} />
     </div>
   );
 }
 
-function IssueList({ issues, feed }: { issues: FeedIssue[]; feed: FeedSnapshot }) {
+function IssueList({ issues, feed, onCheckSize }: IssueListProps) {
   const hidden = issues.length - MAX_ITEMS_SHOWN;
   return (
     <ul>
-      {issues.slice(0, MAX_ITEMS_SHOWN).map((issue, i) => (
-        <li key={`${issue.code}-${issue.trackId ?? issue.area}-${i}`}>
-          <span className="feed-check-where">{issueLocationLabel(issue, feed)}:</span> {issue.message}
-        </li>
-      ))}
+      {issues.slice(0, MAX_ITEMS_SHOWN).map((issue, i) => {
+        const { trackId } = issue;
+        const where = issueLocationLabel(issue, feed);
+        return (
+          <li key={`${issue.code}-${trackId ?? issue.area}-${i}`}>
+            <span className="feed-check-where">{where}:</span> {issue.message}
+            {issue.code === 'track-size-guess' && trackId && onCheckSize && (
+              <CheckSizeButton label={where} onCheck={() => onCheckSize(trackId)} />
+            )}
+          </li>
+        );
+      })}
       {hidden > 0 && <li>…and {hidden} more.</li>}
     </ul>
   );

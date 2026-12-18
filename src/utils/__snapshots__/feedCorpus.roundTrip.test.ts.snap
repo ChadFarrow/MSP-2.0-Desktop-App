@@ -273,8 +273,6 @@ exports[`round trip: namespace-fixture-example.xml > keeps, changes and drops wh
 {
   "added": [
     "rss/channel/item/itunes:duration: 0 → 3",
-    "rss/channel/item/podcast:person@group: 3 → 9",
-    "rss/channel/item/podcast:person@role: 6 → 9",
     "rss/channel/item/podcast:value: 2 → 3",
     "rss/channel/item/podcast:value/podcast:valueRecipient: 6 → 8",
     "rss/channel/item/podcast:value/podcast:valueRecipient@address: 6 → 8",
@@ -316,7 +314,6 @@ exports[`round trip: podhome-podcast-satellite-skirmish.xml > keeps, changes and
 {
   "added": [
     "rss/channel/item/podcast:episode: 0 → 1",
-    "rss/channel/item/podcast:person@group: 5 → 6",
     "rss/channel/item/podcast:season: 0 → 1",
   ],
   "changed": [

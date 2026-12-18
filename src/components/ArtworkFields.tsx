@@ -1,5 +1,6 @@
 import { FIELD_INFO } from '../data/fieldInfo';
 import { InfoIcon } from './InfoIcon';
+import { LargerImageOffer } from './LargerImageOffer';
 
 interface ArtworkFieldsProps {
   imageUrl: string | undefined;
@@ -35,6 +36,7 @@ export function ArtworkFields({
           value={imageUrl || ''}
           onChange={e => onUpdate('imageUrl', e.target.value)}
         />
+        <LargerImageOffer url={imageUrl} label={urlLabel.replace(/ URL$/, '')} onUse={url => onUpdate('imageUrl', url)} />
       </div>
       <div className="form-group">
         <label className="form-label">Image Title<InfoIcon text={FIELD_INFO.imageTitle} /></label>

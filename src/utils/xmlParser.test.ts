@@ -148,6 +148,82 @@ describe('Person tag merging with npub', () => {
   });
 });
 
+// The person tag spec (podcast-namespace docs/tags/person.md): group and role are
+// optional, an absent one means cast / host, and both compare case-insensitively.
+describe('podcast:person group and role, as the spec writes them', () => {
+  const personTags = (xml: string) => xml.match(/<podcast:person[^>]*>[^<]*<\/podcast:person>/g) ?? [];
+
+  it('keeps an absent group and role absent, and writes none back', () => {
+    const album = parseRssFeed(buildRssWithPersonTags(
+      '<podcast:person href="https://example.com/a">Artist</podcast:person>'
+    ));
+    expect(album.persons[0].roles).toEqual([{ group: '', role: '' }]);
+    expect(personTags(generateRssFeed(album))).toEqual([
+      '<podcast:person href="https://example.com/a">Artist</podcast:person>'
+    ]);
+  });
+
+  it('writes a bare tag with no space before its >', () => {
+    const album = parseRssFeed(buildRssWithPersonTags('<podcast:person>Artist</podcast:person>'));
+    expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person>Artist</podcast:person>']);
+  });
+
+  it('reads a blank group or role as absent, as the editor shows it', () => {
+    const album = parseRssFeed(buildRssWithPersonTags('<podcast:person group=" " role="">Blank</podcast:person>'));
+    expect(album.persons[0].roles).toEqual([{ group: '', role: '' }]);
+    expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person>Blank</podcast:person>']);
+  });
+
+  it('keeps a role without a group as it is', () => {
+    const album = parseRssFeed(buildRssWithPersonTags('<podcast:person role="guest">Guest</podcast:person>'));
+    expect(album.persons[0].roles).toEqual([{ group: '', role: 'guest' }]);
+    expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person role="guest">Guest</podcast:person>']);
+  });
+
+  it('keeps the case the feed wrote', () => {
+    const album = parseRssFeed(buildRssWithPersonTags(
+      '<podcast:person group="Cast" role="Host">Host</podcast:person>'
+    ));
+    expect(album.persons[0].roles).toEqual([{ group: 'Cast', role: 'Host' }]);
+    expect(personTags(generateRssFeed(album))).toEqual(['<podcast:person group="Cast" role="Host">Host</podcast:person>']);
+  });
+
+  it('gives MSP\'s old hyphen groups their taxonomy names', () => {
+    const album = parseRssFeed(buildRssWithPersonTags(`
+      <podcast:person group="creative-direction" role="producer">A</podcast:person>
+      <podcast:person group="audio-production" role="audio engineer">B</podcast:person>
+      <podcast:person group="audio-post-production" role="composer">C</podcast:person>
+      <podcast:person group="misc" role="consultant">D</podcast:person>
+      <podcast:person group="video-production" role="camera operator">E</podcast:person>
+      <podcast:person group="video-post-production" role="editor">F</podcast:person>
+    `));
+    expect(album.persons.map(p => p.roles[0].group)).toEqual([
+      'creative direction', 'audio production', 'audio post-production', 'misc.', 'video production', 'video post-production'
+    ]);
+    const xml = generateRssFeed(album);
+    expect(xml).toContain('<podcast:person group="creative direction" role="producer">A</podcast:person>');
+    expect(xml).toContain('<podcast:person group="misc." role="consultant">D</podcast:person>');
+    expect(xml).not.toMatch(/group="[a-z]+-/);
+  });
+
+  it('keeps a group that is in no list as it is', () => {
+    const album = parseRssFeed(buildRssWithPersonTags('<podcast:person group="band" role="guitar">G</podcast:person>'));
+    expect(album.persons[0].roles).toEqual([{ group: 'band', role: 'guitar' }]);
+    expect(generateRssFeed(album)).toContain('<podcast:person group="band" role="guitar">G</podcast:person>');
+  });
+
+  it('keeps an absent group and role absent in an item too', () => {
+    const xml = buildRssWithPersonTags('<podcast:person group="music" role="band">Band</podcast:person>').replace(
+      '<itunes:duration>03:45</itunes:duration>',
+      '<itunes:duration>03:45</itunes:duration><podcast:person>Guest Singer</podcast:person>'
+    );
+    const album = parseRssFeed(xml);
+    expect(album.tracks[0].overridePersons).toBe(true);
+    expect(album.tracks[0].persons[0].roles).toEqual([{ group: '', role: '' }]);
+    expect(generateRssFeed(album)).toContain('<podcast:person>Guest Singer</podcast:person>');
+  });
+});
+
 describe('value recipient type detection on import', () => {
   // Build a minimal RSS feed with a channel-level value block whose recipients
   // are provided verbatim. Mirrors feeds produced by the old node-only tool.
@@ -793,34 +869,38 @@ describe('recommended tracks (<podcast:pinned>)', () => {
   }
 
   it('reads a pin into the track it names and writes it back once', () => {
-    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned guid="track-guid-2" />'));
+    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned itemGuid="track-guid-2" />'));
     expect(album.tracks.map(t => !!t.pinned)).toEqual([false, true]);
     expect(album.unknownChannelElements?.['podcast:pinned']).toBeUndefined();
     const xml = generateRssFeed(album);
     expect(xml.match(/<podcast:pinned /g)).toHaveLength(1);
-    expect(xml).toContain('<podcast:pinned guid="track-guid-2" />');
+    expect(xml).toContain('<podcast:pinned itemGuid="track-guid-2" />');
   });
 
-  it('reads the itemGuid spelling and writes the proposal spelling', () => {
-    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned itemGuid="track-guid-1" />'));
+  // MSP wrote the proposal's first spelling, guid=, until 2026-12. TrueFans
+  // writes itemGuid=, the attribute <podcast:remoteItem> names an item with.
+  it('reads the guid spelling MSP wrote before, and writes itemGuid', () => {
+    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned guid="track-guid-1" />'));
     expect(album.tracks[0].pinned).toBe(true);
-    expect(generateRssFeed(album)).toContain('<podcast:pinned guid="track-guid-1" />');
+    const xml = generateRssFeed(album);
+    expect(xml).toContain('<podcast:pinned itemGuid="track-guid-1" />');
+    expect(xml).not.toContain('<podcast:pinned guid=');
   });
 
   it('writes several pins in track order', () => {
     const album = parseRssFeed(buildPinnedFeed(
-      '<podcast:pinned guid="track-guid-2" /><podcast:pinned guid="track-guid-1" />'
+      '<podcast:pinned itemGuid="track-guid-2" /><podcast:pinned itemGuid="track-guid-1" />'
     ));
     const xml = generateRssFeed(album);
-    expect(xml.indexOf('guid="track-guid-1" />')).toBeLessThan(xml.indexOf('guid="track-guid-2" />'));
+    expect(xml.indexOf('itemGuid="track-guid-1" />')).toBeLessThan(xml.indexOf('itemGuid="track-guid-2" />'));
   });
 
-  it('keeps a pin that names no track in this feed', () => {
+  it('keeps a pin that names no track in this feed, in its own spelling', () => {
     const album = parseRssFeed(buildPinnedFeed(
-      '<podcast:pinned guid="track-guid-1" /><podcast:pinned guid="gone" />'
+      '<podcast:pinned itemGuid="track-guid-1" /><podcast:pinned guid="gone" />'
     ));
     const xml = generateRssFeed(album);
-    expect(xml).toContain('<podcast:pinned guid="track-guid-1" />');
+    expect(xml).toContain('<podcast:pinned itemGuid="track-guid-1" />');
     expect(xml).toContain('<podcast:pinned guid="gone" />');
     expect(xml.match(/<podcast:pinned /g)).toHaveLength(2);
   });
@@ -838,10 +918,10 @@ describe('recommended tracks (<podcast:pinned>)', () => {
   });
 
   it('follows the track guid when it changes', () => {
-    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned guid="track-guid-1" />'));
+    const album = parseRssFeed(buildPinnedFeed('<podcast:pinned itemGuid="track-guid-1" />'));
     album.tracks[0].guid = 'new-guid';
     const xml = generateRssFeed(album);
-    expect(xml).toContain('<podcast:pinned guid="new-guid" />');
+    expect(xml).toContain('<podcast:pinned itemGuid="new-guid" />');
     expect(xml).not.toContain('track-guid-1" />');
   });
 });

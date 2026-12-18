@@ -10,7 +10,7 @@ interface PublisherFundingSectionProps {
 
 export function PublisherFundingSection({ publisherFeed, dispatch }: PublisherFundingSectionProps) {
   return (
-    <Section title="Funding" icon="&#128176;">
+    <Section id="section-publisher-funding" title="Funding" icon="&#128176;">
       <FundingFields
         funding={publisherFeed.funding}
         onUpdate={funding => dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { funding } })}

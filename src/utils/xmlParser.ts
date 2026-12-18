@@ -1,7 +1,7 @@
 // MSP 2.0 - XML Parser for importing Demu RSS Feeds
 import { XMLParser } from 'fast-xml-parser';
 import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
-import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
+import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
 import { fromParties, samePublisher } from './publisherParties';
 import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison';
 import { detectAddressType } from './addressUtils';
@@ -276,8 +276,8 @@ export const parseRssFeed = (xmlString: string): Album => {
     }
   }
 
-  // Recommended tracks. Both `guid` (the proposal) and `itemGuid` (the rename
-  // discussed on it) are read.
+  // Recommended tracks. Both `itemGuid` (what MSP writes, as TrueFans does) and
+  // `guid` (the proposal's first spelling, which MSP wrote until 2026-12) are read.
   const tracksByGuid = new Map(album.tracks.filter(track => track.guid).map(track => [track.guid, track]));
   album.unknownChannelElements = consumePins(
     channel,
@@ -457,17 +457,22 @@ interface ParsedPersonTag {
   role: string;
 }
 
-// Parse a single person tag from XML
+// Parse a single person tag from XML. group and role keep the feed's text as
+// written, and '' when the attribute is absent or blank: the spec reads that
+// as cast / host, so filling in music / band changed an imported feed on save.
+// Only MSP's old hyphen groups become their taxonomy names.
 function parsePersonTag(node: unknown): ParsedPersonTag | null {
   if (!node) return null;
 
+  const group = getAttr(node, 'group');
+  const role = getAttr(node, 'role');
   return {
     name: getText(node),
     href: getAttr(node, 'href') || undefined,
     img: getAttr(node, 'img') || undefined,
     npub: getAttr(node, 'npub') || undefined,
-    group: (getAttr(node, 'group') || 'music') as PersonGroup,
-    role: getAttr(node, 'role') || 'band'
+    group: migratePersonGroup(group.trim() ? group : ''),
+    role: role.trim() ? role : ''
   };
 }
 
@@ -724,7 +729,9 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
   const description = getText(channel.description) || '';
   const link = getText(channel.link) || '';
   const language = getText(channel.language) || 'en';
-  const generator = getText(channel.generator) || 'MSP 2.0';
+  // Kept as the feed has it, "" when absent: readFeedFormat() tells MSP's own
+  // feeds and their format from it, so no default may look like MSP's.
+  const generator = getText(channel.generator) || '';
   const pubDate = getText(channel.pubDate) || new Date().toUTCString();
   const lastBuildDate = getText(channel.lastBuildDate) || new Date().toUTCString();
 
@@ -1232,7 +1239,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
   }
 
   // Recommended albums: MSP's <podcast:pinned feedGuid>, since a publisher feed
-  // has no episodes for the proposal's `guid` to name. A `guid` pin is left alone.
+  // has no episodes for an `itemGuid` to name. An `itemGuid` or `guid` pin is left alone.
   // A feedUrl-only item has feedGuid '', which every pin without the attribute
   // would otherwise match.
   const itemsByFeedGuid = new Map(feed.remoteItems.filter(item => item.feedGuid).map(item => [item.feedGuid, item]));

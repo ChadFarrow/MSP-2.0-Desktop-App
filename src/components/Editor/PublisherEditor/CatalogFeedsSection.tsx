@@ -301,7 +301,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
   };
 
   return (
-    <Section title="Catalog Feeds" icon="&#128218;">
+    <Section id="section-catalog-feeds" title="Catalog Feeds" icon="&#128218;">
       <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
         Add the feeds that belong to this publisher. Search by name, Podcast Index ID, or podcastindex.org URL.
         <strong style={{ display: 'block', marginTop: '8px', color: 'var(--text-primary)' }}>
