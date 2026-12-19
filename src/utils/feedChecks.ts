@@ -10,6 +10,9 @@
 import type { Album, FeedType, PublisherFeed, Track } from '../types/feed';
 import { getValueRecipientErrors } from './valueValidation';
 import { hhmmssToSeconds } from './audioUtils';
+import { ARTWORK_MAX_PX, ARTWORK_MIN_PX } from './artworkSize';
+import { formatMegabytes, isGuessedSize } from './enclosureSize';
+import { largerImage } from './largerImage';
 import { trackOrderIssue } from './trackOrder';
 import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure';
 import { getPlatformHost } from './publisherControl';
@@ -38,6 +41,7 @@ export type IssueCode =
   | 'catalog-missing-guid'
   // Should fix — live rules
   | 'duration-zero'
+  | 'track-size-guess'
   | 'guid-duplicate'
   | 'guid-other-feed'
   | 'url-whitespace'
@@ -280,6 +284,10 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
       should('duration-zero', 'tracks', `Duration is ${track.duration.trim()}. Enter the real length (HH:MM:SS); apps show 0:00 and some skip the ${itemWord}.`, track.id);
     }
 
+    if (isGuessedSize(track)) {
+      should('track-size-guess', 'tracks', `File size ${formatMegabytes(track.enclosureLength)}: this size is a guess. MSP could not read the real size of the file. Apps can show the wrong download size.`, track.id);
+    }
+
     const guid = track.guid?.trim();
     if (guid) {
       const first = firstWithGuid.get(guid);
@@ -342,10 +350,6 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
   return issues;
 }
 
-// Apple Podcasts' cover-art rule, which other apps follow: square, 1400–3000 px.
-export const ARTWORK_MIN_PX = 1400;
-export const ARTWORK_MAX_PX = 3000;
-
 /**
  * Link-check results as issues, for the feed's CURRENT links only — a result
  * for a URL the user has since replaced is ignored. One issue per URL, however
@@ -384,7 +388,7 @@ export function linkIssues(targets: LinkTarget[], links: Record<string, LinkResu
     if (result.width !== result.height) {
       issues.push({ ...where, code: 'artwork-not-square', level: 'should', message: `${label} is ${size}. Apps crop or letterbox art that isn't square; use a square image of ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px.` });
     } else if (result.width < ARTWORK_MIN_PX || result.width > ARTWORK_MAX_PX) {
-      issues.push({ ...where, code: 'artwork-size', level: 'should', message: `${label} is ${size}. Apple Podcasts and others want ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px square.` });
+      issues.push({ ...where, code: 'artwork-size', level: 'should', message: `${label} is ${size}. Apple Podcasts and others want ${ARTWORK_MIN_PX}–${ARTWORK_MAX_PX} px square.${largerImage(target.url) ? ' If Bandzoogle has a larger copy, MSP offers it under the image URL.' : ''}` });
     }
   }
   return issues;

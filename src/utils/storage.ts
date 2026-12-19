@@ -1,5 +1,6 @@
 // Centralized localStorage utilities for MSP 2.0
-import type { Album, Person, PersonRole, PersonGroup, PublisherFeed, FeedType, Track } from '../types/feed';
+import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, Track } from '../types/feed';
+import { migratePersonGroup } from '../types/feed';
 import { migrateStoredAlternateEnclosures } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
@@ -31,7 +32,10 @@ interface OldPerson {
   roles?: PersonRole[];
 }
 
-// An object that is not a list: what a stored person, track or draft must be.
+// Stored JSON has no type: a value that is not a string reads as absent. This
+// runs at store load, outside getItem's try, so a throw here stops the app.
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+// An object that is not a list: what a stored person, role, track or draft must be.
 const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The generator calls string methods on a person's name, href, img and npub
@@ -44,10 +48,20 @@ const storedName = (value: unknown): string =>
   typeof value === 'string' ? value : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
 const storedLink = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
+// A draft saved before 2026-12 holds MSP's old hyphen groups
+// ('creative-direction'); migratePersonGroup() gives their taxonomy names.
 function migratePerson(person: OldPerson): Person {
   // Already migrated
   if (Array.isArray(person.roles)) {
-    const migrated: Person = { ...(person as Person), name: storedName(person.name) };
+    const roles = person.roles
+      .filter(isRecord)
+      .map(role => ({ group: migratePersonGroup(text(role.group)), role: text(role.role) }));
+    const migrated: Person = {
+      ...(person as Person),
+      name: storedName(person.name),
+      // A person keeps a tag: with no role left it is written bare (cast / host).
+      roles: roles.length > 0 ? roles : [{ group: '' as PersonGroup, role: '' }]
+    };
     for (const key of ['href', 'img', 'npub'] as const) {
       const link = storedLink(person[key]);
       if (link === undefined) delete migrated[key];
@@ -55,9 +69,9 @@ function migratePerson(person: OldPerson): Person {
     }
     return migrated;
   }
-  // Migrate old format
-  const group = (typeof person.group === 'string' && person.group ? person.group : 'music') as PersonGroup;
-  const role = typeof person.role === 'string' && person.role ? person.role : 'band';
+  // Migrate old format (the editor always set both, so music / band stays here)
+  const group = migratePersonGroup(text(person.group) || 'music');
+  const role = text(person.role) || 'band';
   const migrated: Person = { name: storedName(person.name), roles: [{ group, role }] };
   const href = storedLink(person.href);
   const img = storedLink(person.img);

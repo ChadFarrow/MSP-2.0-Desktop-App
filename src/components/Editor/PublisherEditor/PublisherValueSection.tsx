@@ -10,7 +10,7 @@ interface PublisherValueSectionProps {
 
 export function PublisherValueSection({ publisherFeed, dispatch }: PublisherValueSectionProps) {
   return (
-    <Section title="Value Block (Lightning)" icon="&#9889;">
+    <Section id="section-publisher-value" title="Value Block (Lightning)" icon="&#9889;">
       <RecipientsList
         recipients={publisherFeed.value.recipients}
         onUpdate={(index, recipient) => dispatch({

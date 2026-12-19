@@ -19,6 +19,8 @@ Read this before changing a file the Desktop App forked, adding an `/api` call, 
 
 A packaged desktop build has no same-origin `/api`, so the fork rewrites each `fetch('/api/...')` to `apiFetch()` (`src/utils/api.ts`) and from then on owns its own copy of that file. A new `/api` call in a shared file therefore forks that file. An edit on a line next to the fork's `apiFetch` import conflicts, and the sync keeps the fork's whole file: keep new imports at least one unchanged line away from it.
 
+`src/utils/api.ts` here is a one-line `apiFetch()` over `fetch`; the fork keeps its own (the sync resolves that file in its favour). A new file that calls `apiFetch('/api/...')` from `./api` therefore syncs as-is and works there with no port (`mediaSizeApi.ts`).
+
 ## Diverged files
 
 Compute the current list (it also shows files of web commits the fork has not merged yet):

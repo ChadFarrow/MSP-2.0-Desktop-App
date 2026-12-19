@@ -138,7 +138,7 @@ export type MeasuredField = 'length' | 'height';
 
 /**
  * Returns `measure(id, url)`, which reads one value from a version's file with
- * `detect` (detectMediaSize for the size, detectVideoHeight for the height) and
+ * `detect` (measureMediaSize for the size, detectVideoHeight for the height) and
  * reports it with `write(id, url, value)`. The lookup can take ~10 s, and by
  * then the user may have edited the list, moved the track or closed it, so
  * `write` must not go through anything a render closed over: the editor

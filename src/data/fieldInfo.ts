@@ -34,7 +34,7 @@ export const FIELD_INFO = {
   personImg: "Link to the person's profile picture.",
   personNpub: "Nostr public key (npub) for this person. Apps can use it to link to their Nostr profile.",
   personGroup: "Category: music (performers), writing (songwriters), production (producers/engineers).",
-  personRole: "Roles from the Podcasting 2.0 taxonomy. The first role is Primary and shown by apps that only display one role. Add multiple roles per person as needed.",
+  personRole: "Roles from the Podcasting 2.0 taxonomy. The first role is Primary and shown by apps that only display one role. Add multiple roles per person as needed. Not set means the feed gives no group or role; apps then use Cast and Host.",
 
   // Value Block
   recipientName: "Name of the payment recipient.",

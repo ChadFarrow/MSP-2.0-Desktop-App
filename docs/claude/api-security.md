@@ -15,12 +15,12 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 - NIP-98 (`api/_utils/adminAuth.ts`) checks kind, a ±300 s window (`Math.abs`: future events pass) and the signature, never the `u`/`method` tags the client sends, and has no nonce: one event replays across endpoints and verbs. `api/admin/challenge.ts` mints a challenge nothing checks.
 - `POST /api/hosted` is unauthenticated and unlimited; `feedId` is the client's `podcastGuid`, so a squatter can 409 the real owner forever.
 - The admin branch of `api/hosted/[feedId].ts` skips `isValidFeedId`; with the replay above, that allows blob writes outside `feeds/`.
-- Async handlers that `await` and then dispatch by array index can hit the wrong row after a reorder (`handleRefreshArtwork` in `CatalogFeedsSection.tsx`, the duration/size handlers in `Editor.tsx`). Dispatch by stable id.
+- Async handlers that `await` and then dispatch by array index can hit the wrong row after a reorder (`handleRefreshArtwork` in `CatalogFeedsSection.tsx`). Dispatch by stable id.
 - `GET /api/hosted/` hydrates every feed before filtering by owner, and accepts NIP-98 from any pubkey.
 
 ## Fetching a user-supplied URL
 
-`/api/verify-feed-url` and `/api/proxy-feed` have no domain allowlist, because musicians self-host on domains no list covers. Don't collapse them: `verify-feed-url` returns a verdict and never the bytes (tests assert it; returning content would make it an open SSRF proxy), while `proxy-feed` returns only feed-shaped, capped bytes with a forced content type.
+`/api/verify-feed-url`, `/api/media-size` and `/api/proxy-feed` have no domain allowlist, because musicians self-host on domains no list covers. Don't collapse them: `verify-feed-url` returns a verdict and never the bytes (tests assert it; returning content would make it an open SSRF proxy), while `proxy-feed` returns only feed-shaped, capped bytes with a forced content type.
 
 - **`_utils/urlSafety.ts`**: `assertPublicHttpUrl()` checks protocol, `isPrivateHost()`, then every DNS-resolved address (stops a public hostname pointed at `169.254.169.254`). `isPrivateHost()` runs its IPv6 prefix tests (`fc`, `fd`, `fe80:`) only when the host contains a colon; ungated, they refuse `fdrecords.com` or `fcc.gov`. Resolved IPv6 is checked in `isPrivateAddress()`.
 - **`_utils/safeFetch.ts`** (shared transport): `safeFetchFollow()` walks redirects with `redirect: 'manual'` and checks every hop (default 5 hops). It strips userinfo from every redirect target, because `new URL(location, current)` keeps it and Node's fetch sends it as `Authorization`. `readCapped()` returns `{ text, truncated }`; a caller that returns bytes must refuse on `truncated`. It makes no policy decisions (a 503 is `ok: true`); don't add any, and keep the no-bytes rule in `feedProbe.ts`.
@@ -37,6 +37,13 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 - Error codes are mirrored by `CODE_MESSAGES` in `src/utils/xmlParser.ts`.
 - `TIMEOUT_MS` 8 s fits Vercel's default duration; raise `maxDuration` in `vercel.json` with it.
 - Residual: DNS rebinding between the check and `fetch`. Fix is an undici `Agent` whose `connect.lookup` pins the checked IP; guard 3 bounds it.
+
+### `api/media-size.ts`
+
+- Returns `{ bytes, type }` and nothing else: no body, status, final URL or other header. Every failure, a private address included, is the same `{ bytes: null, type: null }`, so the answer says nothing about what is there.
+- One `GET` with `Range: bytes=0-0`, never HEAD (a signed S3 link answers HEAD with 403). The total comes from a 206's `Content-Range`, or from `Content-Length` of a 200 when the host ignores the range. The body is cancelled unread.
+- Only a media or generic download `Content-Type`, or none, counts: an HTML or JSON page is not the file. A compressed body has no usable length.
+- Restricted CORS (the desktop app's origins are in the list), userinfo refused, 8 s deadline, `no-store` so Check again asks the host again. The client (`src/utils/mediaSizeApi.ts`) stops asking after a 429 until `Retry-After`.
 
 ### `_utils/feedProbe.ts`
 
@@ -59,7 +66,7 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.

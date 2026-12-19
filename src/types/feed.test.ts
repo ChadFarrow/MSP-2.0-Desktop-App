@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createEmptyAlbum, createEmptyVideoAlbum, createEmptyTrack, PODCAST_IMAGE_PURPOSES, fillPersonalSplitDefault, rebalancePersonalForSupport, createSupportRecipients, isCommunitySupport, createEmptyAlternateEnclosure } from './feed';
+import { createEmptyAlbum, createEmptyVideoAlbum, createEmptyTrack, PODCAST_IMAGE_PURPOSES, fillPersonalSplitDefault, rebalancePersonalForSupport, createSupportRecipients, isCommunitySupport, createEmptyAlternateEnclosure, PERSON_GROUPS, PERSON_ROLES, LEGACY_PERSON_GROUPS, migratePersonGroup, findPersonGroup, findPersonRole, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole } from './feed';
 import type { ValueRecipient } from './feed';
 
 const support = createSupportRecipients(); // MSP 1 + Podcast Index 1
@@ -106,5 +106,108 @@ describe('createEmptyAlternateEnclosure', () => {
     expect(enc.type).toBe('audio/mpeg');
     expect(enc.sources).toEqual([{ uri: '' }]);
     expect(createEmptyAlternateEnclosure().id).not.toBe(enc.id);
+  });
+});
+
+// The groups and roles of podcast-namespace taxonomy.json (commit d4036dc), as
+// the file writes them. The spec compares both case-insensitively, and MSP
+// writes them in lowercase. MSP wrote six groups in a hyphen form that is in no
+// list ('creative-direction', 'misc') until 2026-12: a change here must still
+// match this file.
+const TAXONOMY: Record<string, string[]> = {
+  'Creative Direction': ['Director', 'Assistant Director', 'Executive Producer', 'Senior Producer', 'Producer', 'Associate Producer', 'Development Producer', 'Creative Director'],
+  'Cast': ['Host', 'Co-Host', 'Guest Host', 'Guest', 'Voice Actor', 'Narrator', 'Announcer', 'Reporter'],
+  'Writing': ['Author', 'Editorial Director', 'Co-Writer', 'Writer', 'Songwriter', 'Guest Writer', 'Story Editor', 'Managing Editor', 'Script Editor', 'Script Coordinator', 'Researcher', 'Editor', 'Fact Checker', 'Translator', 'Transcriber', 'Logger'],
+  'Audio Production': ['Studio Coordinator', 'Technical Director', 'Technical Manager', 'Audio Engineer', 'Remote Recording Engineer', 'Post Production Engineer'],
+  'Audio Post-Production': ['Audio Editor', 'Sound Designer', 'Foley Artist', 'Composer', 'Theme Music', 'Music Production', 'Music Contributor'],
+  'Administration': ['Production Coordinator', 'Booking Coordinator', 'Production Assistant', 'Content Manager', 'Marketing Manager', 'Sales Representative', 'Sales Manager'],
+  'Visuals': ['Graphic Designer', 'Cover Art Designer'],
+  'Community': ['Social Media Manager'],
+  'Misc.': ['Consultant', 'Intern'],
+  'Video Production': ['Camera Operator', 'Lighting Designer', 'Camera Grip', 'Assistant Camera'],
+  'Video Post-Production': ['Editor', 'Assistant Editor'],
+};
+
+describe('person groups and roles (podcast:person taxonomy)', () => {
+  it('writes each taxonomy group and its roles in lowercase, plus the custom music group', () => {
+    const written = Object.fromEntries(PERSON_GROUPS.map(g => [g.value, PERSON_ROLES[g.value].map(r => r.value)]));
+    const expected = Object.fromEntries(Object.entries(TAXONOMY).map(([group, roles]) => [group.toLowerCase(), roles.map(r => r.toLowerCase())]));
+    const { music, ...taxonomyGroups } = written;
+    expect(taxonomyGroups).toEqual(expected);
+    expect(music).toContain('band');
+  });
+
+  it('labels each taxonomy group as taxonomy.json names it', () => {
+    expect(PERSON_GROUPS.filter(g => g.value !== 'music').map(g => g.label)).toEqual(Object.keys(TAXONOMY));
+  });
+
+  it('gives every old hyphen group its taxonomy name, and leaves other text as written', () => {
+    for (const [old, now] of Object.entries(LEGACY_PERSON_GROUPS)) {
+      expect(migratePersonGroup(old)).toBe(now);
+      expect(findPersonGroup(now)).toBe(now);
+    }
+    expect(migratePersonGroup(' Creative-Direction ')).toBe('creative direction');
+    expect(migratePersonGroup('Cast')).toBe('Cast');
+    expect(migratePersonGroup('band')).toBe('band');
+    expect(migratePersonGroup('')).toBe('');
+    expect(migratePersonGroup('constructor')).toBe('constructor');
+  });
+
+  it('finds a group and a role in any case', () => {
+    expect(findPersonGroup('Creative Direction')).toBe('creative direction');
+    expect(findPersonGroup(' CAST ')).toBe('cast');
+    expect(findPersonGroup('band')).toBeUndefined();
+    expect(findPersonGroup('')).toBeUndefined();
+    expect(findPersonRole('Cast', 'Host')).toBe('host');
+    expect(findPersonRole('Visuals', 'Cover Art Designer')).toBe('cover art designer');
+    expect(findPersonRole('cast', 'composer')).toBeUndefined();
+    expect(findPersonRole('cast', '')).toBeUndefined();
+  });
+
+  it('reads an unset group as cast, as the spec does', () => {
+    expect(findPersonRole('', 'Guest')).toBe('guest');
+    expect(personRoleSelect('', 'guest').options).toEqual(PERSON_ROLES.cast);
+  });
+
+  it('offers "Not set" only for an attribute the tag did not have', () => {
+    const group = personGroupSelect('');
+    expect(group.value).toBe('');
+    expect(group.options[0]).toEqual({ value: '', label: 'Not set (Cast)' });
+    expect(group.options.slice(1)).toEqual(PERSON_GROUPS);
+
+    const role = personRoleSelect('music', '');
+    expect(role.value).toBe('');
+    expect(role.options[0]).toEqual({ value: '', label: 'Not set (Host)' });
+    expect(role.options.slice(1)).toEqual(PERSON_ROLES.music);
+
+    expect(personGroupSelect('music').options).toEqual(PERSON_GROUPS);
+    expect(personRoleSelect('music', 'band').options).toEqual(PERSON_ROLES.music);
+  });
+
+  it('selects the known option for a value in another case', () => {
+    expect(personGroupSelect('Cast')).toEqual({ value: 'cast', options: PERSON_GROUPS });
+    expect(personRoleSelect('Cast', 'Host')).toEqual({ value: 'host', options: PERSON_ROLES.cast });
+  });
+
+  it('shows a value that is in no list as an option of its own', () => {
+    const group = personGroupSelect('band');
+    expect(group.value).toBe('band');
+    expect(group.options.at(-1)).toEqual({ value: 'band', label: 'band (custom)' });
+    const role = personRoleSelect('band', 'guitar');
+    expect(role.value).toBe('guitar');
+    expect(role.options).toEqual([...PERSON_ROLES.music, { value: 'guitar', label: 'guitar (custom)' }]);
+  });
+
+  it('gives a row the first role of the group the user picks, and no role for Not set', () => {
+    expect(firstPersonRole('writing')).toBe('author');
+    expect(firstPersonRole('Visuals')).toBe('graphic designer');
+    expect(firstPersonRole('music')).toBe('band');
+    expect(firstPersonRole('band')).toBe('band');
+    expect(firstPersonRole('')).toBe('');
+    expect(firstPersonRole(' ')).toBe('');
+  });
+
+  it('keeps music / band for a role the user adds', () => {
+    expect(createEmptyPersonRole()).toEqual({ group: 'music', role: 'band' });
   });
 });

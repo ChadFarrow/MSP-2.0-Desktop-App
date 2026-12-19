@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { AlternateEnclosure } from '../types/feed';
 import { createEmptyAlternateEnclosure } from '../types/feed';
-import { AUDIO_EXTENSION_LIST, AUDIO_FILE_TYPES, detectMediaSize, isKnownAudioFormat } from '../utils/audioUtils';
+import { AUDIO_EXTENSION_LIST, AUDIO_FILE_TYPES, isKnownAudioFormat, measureMediaSize } from '../utils/audioUtils';
 import { createMeasurer, isVideoType, typeChange, urlChange, type MeasuredField } from '../utils/alternateEnclosure';
 import { detectVideoHeight, matchVideoExtension, VIDEO_EXTENSION_LIST, VIDEO_FILE_TYPES } from '../utils/videoUtils';
 import { FIELD_INFO } from '../data/fieldInfo';
@@ -50,7 +50,7 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
   const measurers = useRef<Record<MeasuredField, ReturnType<typeof createMeasurer>> | null>(null);
   const measureMissing = (version: AlternateEnclosure, url: string) => {
     measurers.current ??= {
-      length: createMeasurer({ detect: detectMediaSize, write: (id, at, value) => onMeasured(id, at, 'length', value) }),
+      length: createMeasurer({ detect: measureMediaSize, write: (id, at, value) => onMeasured(id, at, 'length', value) }),
       height: createMeasurer({ detect: url => detectVideoHeight(url), write: (id, at, value) => onMeasured(id, at, 'height', value) })
     };
     if (!version.length) measurers.current.length(version.id, url);

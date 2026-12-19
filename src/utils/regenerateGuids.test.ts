@@ -97,7 +97,7 @@ describe('regenerateAlbumGuids', () => {
 
     const xml = generateRssFeed(copy);
     expect(xml.match(/<podcast:pinned /g)).toHaveLength(1);
-    expect(xml).toContain(`<podcast:pinned guid="${copy.tracks[1].guid}" />`);
+    expect(xml).toContain(`<podcast:pinned itemGuid="${copy.tracks[1].guid}" />`);
     expect(xml).not.toContain('gone');
     expect(src.unknownChannelElements['podcast:pinned']).toBeDefined();
   });

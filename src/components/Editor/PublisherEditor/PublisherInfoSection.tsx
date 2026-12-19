@@ -14,7 +14,7 @@ interface PublisherInfoSectionProps {
 
 export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoSectionProps) {
   return (
-    <Section title="Publisher Info" icon="&#127970;">
+    <Section id="section-publisher-info" title="Publisher Info" icon="&#127970;">
       <div className="form-grid">
         <div className="form-group">
           <label className="form-label">Artist Name <span className="required">*</span><InfoIcon text={FIELD_INFO.publisherName} /></label>
