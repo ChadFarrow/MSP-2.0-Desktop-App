@@ -1,5 +1,6 @@
 // Test data generator for development mode
 import type { Album, Track, Person, ValueRecipient } from '../types/feed';
+import { MSP_GENERATOR } from './feedFormat';
 
 /**
  * Generate a fully populated test album for development testing
@@ -11,7 +12,7 @@ export function generateTestAlbum(): Album {
   const testPersons: Person[] = [
     { name: 'Jane Doe', roles: [{ group: 'music', role: 'vocalist' }], href: 'https://example.com/jane', img: '' },
     { name: 'John Smith', roles: [{ group: 'music', role: 'guitarist' }], href: '', img: '' },
-    { name: 'Bob Wilson', roles: [{ group: 'audio-production', role: 'producer' }], href: '', img: '' }
+    { name: 'Bob Wilson', roles: [{ group: 'audio production', role: 'producer' }], href: '', img: '' }
   ];
 
   const testRecipients: ValueRecipient[] = [
@@ -107,7 +108,7 @@ export function generateTestAlbum(): Album {
     description: 'This is a test album generated for development purposes. It contains sample tracks and metadata to test all feed features.',
     link: 'https://example.com/test-album',
     language: 'en',
-    generator: 'MSP 2.0 - Music Side Project Studio',
+    generator: MSP_GENERATOR,
     pubDate: now,
     lastBuildDate: now,
     podcastGuid,

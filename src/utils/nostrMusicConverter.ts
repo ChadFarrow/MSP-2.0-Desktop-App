@@ -16,10 +16,10 @@ function inferPersonGroup(role: string): PersonGroup {
   if (/vocal|sing|voice/i.test(roleLower)) return 'music';
   if (/guitar|bass|drum|keyboard|instrument|beat/i.test(roleLower)) return 'music';
   if (/write|lyric|compos/i.test(roleLower)) return 'writing';
-  if (/produc|engineer|mix|master/i.test(roleLower)) return 'audio-production';
+  if (/produc|engineer|mix|master/i.test(roleLower)) return 'audio production';
   if (/art|design|photo|video|visual|cover/i.test(roleLower)) return 'visuals';
 
-  return 'misc';
+  return 'misc.';
 }
 
 // Parse credits string into Person array

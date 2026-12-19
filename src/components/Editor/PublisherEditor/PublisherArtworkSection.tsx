@@ -12,7 +12,7 @@ interface PublisherArtworkSectionProps {
 
 export function PublisherArtworkSection({ publisherFeed, dispatch }: PublisherArtworkSectionProps) {
   return (
-    <Section title="Publisher Artwork" icon="&#127912;">
+    <Section id="section-publisher-artwork" title="Publisher Artwork" icon="&#127912;">
       <ArtworkFields
         imageUrl={publisherFeed.imageUrl}
         imageTitle={publisherFeed.imageTitle}

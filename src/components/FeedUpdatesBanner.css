@@ -1,0 +1,90 @@
+/* Feed updates banner — under the header when an older MSP made the feed on screen.
+ *
+ * Kept out of App.css on purpose, as BetaBanner.css is: the Desktop App forks
+ * App.css, so styles added there never reach it, while a new file syncs as-is. */
+.feed-updates-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
+  background: var(--accent-bg-subtle);
+  border-bottom: 1px solid var(--accent-primary);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.feed-updates-body {
+  min-width: 0;
+}
+
+.feed-updates-title strong,
+.feed-updates-text strong {
+  color: var(--text-primary);
+}
+
+.feed-updates-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.feed-updates-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
+
+.feed-updates-text {
+  min-width: 0;
+}
+
+.feed-updates-show,
+.feed-updates-dismiss {
+  flex-shrink: 0;
+  min-height: 28px;
+}
+
+.feed-updates-auto {
+  margin-top: 6px;
+  color: var(--text-muted);
+}
+
+/* The field a "Show me" button jumps to (revealFeedField in feedFormat.ts). */
+.feed-update-highlight {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 4px;
+  border-radius: 6px;
+  animation: feed-update-pulse 1.2s ease-in-out 2;
+}
+
+@keyframes feed-update-pulse {
+  50% { outline-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-update-highlight {
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .feed-updates-banner {
+    padding: 8px 16px;
+  }
+
+  /* Hidden on phones, as BetaBanner hides its details: the banner sits outside
+     the scrolling editor, so every line it takes is lost while it shows. */
+  .feed-updates-auto {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .feed-updates-banner {
+    padding: 8px 12px;
+  }
+}

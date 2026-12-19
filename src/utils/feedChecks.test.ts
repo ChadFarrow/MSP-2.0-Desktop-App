@@ -60,7 +60,8 @@ const track = (partial: Partial<Track> = {}, n = 1): Track => ({
   title: `Song ${n}`,
   duration: '00:03:45',
   enclosureUrl: `https://example.com/${n}.mp3`,
-  enclosureLength: '3600000',
+  // Not a size MSP would guess for this duration (3,600,000).
+  enclosureLength: '4100000',
   ...partial
 });
 
@@ -212,6 +213,22 @@ describe('getShouldFixIssues', () => {
     const issues = getShouldFixIssues(albumFeed(album));
     expect(codes(issues)).toEqual(['duration-zero']);
     expect(issues[0].trackId).toBe(album.tracks[0].id);
+  });
+
+  it('flags a file size that is a guess, until it is measured, and never blocks a save for it', () => {
+    const album = goodAlbum();
+    const size = (fields: Partial<Track>) => {
+      album.tracks[0] = { ...album.tracks[0], ...fields };
+      return getShouldFixIssues(albumFeed(album)).filter(i => i.code === 'track-size-guess');
+    };
+    expect(size({ enclosureLength: '3373227', enclosureLengthGuess: true })).toEqual([expect.objectContaining({
+      level: 'should', area: 'tracks', trackId: album.tracks[0].id,
+      message: expect.stringContaining('File size 3.4 MB: this size is a guess.')
+    })]);
+    expect(getSaveBlockers(albumFeed(album), 'hostedCreate')).toEqual([]);
+    expect(size({ enclosureLength: '41667743', enclosureLengthGuess: false })).toEqual([]);
+    // An empty size is the Save gate's.
+    expect(size({ enclosureLength: '', enclosureLengthGuess: true })).toEqual([]);
   });
 
   it('flags the second of two tracks sharing a GUID', () => {

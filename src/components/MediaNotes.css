@@ -1,0 +1,57 @@
+/* Notes under a media or image URL: a guessed file size, a larger picture.
+ *
+ * Kept out of App.css on purpose: the Desktop App forks App.css, so styles added
+ * there never reach it, while a new file syncs as-is. */
+.media-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.media-note > span:first-child {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+/* Body text on the tinted box: --warning as a text color is under 4.5:1 in the
+   light theme, so the border and the icon carry the color. */
+.media-note--warning {
+  background: var(--warning-bg);
+  border-color: var(--warning, #f59e0b);
+}
+
+.media-note-actions,
+.check-size {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.media-note-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* In the Feed check list: on its own line, or it spreads the sentence's last one. */
+.feed-check-group .check-size {
+  display: flex;
+  margin: 6px 0;
+}
+
+/* An empty box still has a place on screen for the observer. */
+.larger-image {
+  min-height: 1px;
+}
