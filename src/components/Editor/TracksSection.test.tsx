@@ -122,3 +122,55 @@ describe('TracksSection recommended first listen', () => {
     expect(dispatch).toHaveBeenCalledWith({ type: 'UPDATE_TRACK', payload: { index: 0, track: { pinned: true } } });
   });
 });
+
+// The guessed file size note and its Check again button, ported from the web
+// repo's Editor.tsx (MSP-2.0#201). The reducer side is in feedStore.test.ts.
+describe('TracksSection file size', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const url = 'https://example.com/1.mp3';
+  const guessed = (): Track => ({
+    ...createEmptyTrack(1), enclosureUrl: url, enclosureLength: '3373227', enclosureLengthGuess: true, duration: '00:03:31'
+  });
+  const hostSays = (length: string | null) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+    ok: length !== null, status: 200, headers: new Headers(length === null ? {} : { 'content-length': length }), json: async () => ({ bytes: null })
+  }));
+
+  it('notes a guessed size, and not a measured one', () => {
+    const { unmount } = renderTracks(<TracksSection tracks={[guessed()]} isVideo={false} dispatch={vi.fn()} />, { beta: false });
+    expect(screen.getByText(/File size 3\.4 MB: this size is a guess/)).toBeInTheDocument();
+    unmount();
+    renderTracks(<TracksSection tracks={[{ ...guessed(), enclosureLengthGuess: false }]} isVideo={false} dispatch={vi.fn()} />, { beta: false });
+    expect(screen.queryByText(/this size is a guess/)).not.toBeInTheDocument();
+  });
+
+  it('Check again reports the real size by track id and URL', async () => {
+    hostSays('41667743');
+    const dispatch = vi.fn<(action: FeedAction) => void>();
+    const track = guessed();
+    renderTracks(<TracksSection tracks={[track]} isVideo={false} dispatch={dispatch} />, { beta: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Check again: the file size of Track 1' }));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_TRACK_MEASURED', payload: { trackId: track.id, url, size: { bytes: 41667743, guess: false } }
+    }));
+  });
+
+  it('Check again keeps the guess when nobody can read the file', async () => {
+    hostSays(null);
+    const dispatch = vi.fn<(action: FeedAction) => void>();
+    renderTracks(<TracksSection tracks={[guessed()]} isVideo={false} dispatch={dispatch} />, { beta: false });
+    fireEvent.click(screen.getByRole('button', { name: /Check again/ }));
+    expect(await screen.findByText(/still can’t read the size/)).toBeInTheDocument();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('typing a URL goes through the action that drops the old size', () => {
+    const dispatch = vi.fn<(action: FeedAction) => void>();
+    const track = guessed();
+    renderTracks(<TracksSection tracks={[track]} isVideo={false} dispatch={dispatch} />, { beta: false });
+    fireEvent.change(screen.getByDisplayValue(url), { target: { value: 'https://example.com/2.flac' } });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET_TRACK_ENCLOSURE_URL', payload: { trackId: track.id, url: 'https://example.com/2.flac', enclosureType: 'audio/flac' }
+    });
+  });
+});

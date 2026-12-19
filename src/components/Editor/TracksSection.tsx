@@ -6,7 +6,7 @@ import { createEmptyTrack, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../
 import { trackOrderIssue } from '../../utils/trackOrder';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { detectAddressType } from '../../utils/addressUtils';
-import { getMediaDuration, secondsToHHMMSS, formatDuration } from '../../utils/audioUtils';
+import { getMediaDuration, secondsToHHMMSS, formatDuration, getAudioMimeType, measureMediaSize, resolveMediaSize, hhmmssToSeconds } from '../../utils/audioUtils';
 import { getVideoMimeType } from '../../utils/videoUtils';
 import { isNaddrString, resolveNostrVideo } from '../../utils/nostrVideoConverter';
 import { BetaTag } from '../BetaTag';
@@ -17,6 +17,10 @@ import { AddRecipientSelect } from '../AddRecipientSelect';
 import { PodcastImagesList } from '../PodcastImagesList';
 import { PubDateInput } from '../PubDateInput';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
+import { LargerImageOffer } from '../LargerImageOffer';
+import { EnclosureSizeNote } from './EnclosureSizeNote';
+
+const WEB_URL_RE = /^https?:\/\//i;
 
 interface TracksSectionProps {
   tracks: Track[];
@@ -34,6 +38,43 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
   const [collapsedTracks, setCollapsedTracks] = useState<Record<string, boolean>>({});
   const [resolvingNaddr, setResolvingNaddr] = useState<Record<number, boolean>>({});
   const [naddrError, setNaddrError] = useState<Record<number, string>>({});
+
+  // Reads a track's file and reports what it found by track id and URL, because
+  // the user can reorder or edit while it runs. The size falls back to a marked
+  // guess, from `duration` when the file's own can't be read.
+  const measureFile = async (trackId: string, url: string, { duration, readDuration, readSize }: {
+    duration: string | undefined;
+    readDuration: boolean;
+    readSize: boolean;
+  }) => {
+    let seconds = hhmmssToSeconds(duration);
+    if (readDuration) {
+      // The Media API works for both audio and video, and needs no CORS
+      const found = await getMediaDuration(url);
+      if (found !== null) {
+        seconds = found;
+        dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, duration: secondsToHHMMSS(found) } });
+      }
+    }
+    if (readSize) {
+      const size = await resolveMediaSize(url, seconds);
+      dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size } });
+    }
+  };
+
+  // "Check again" on a guessed size. True when the file could be read this time.
+  const checkSize = async (trackId: string): Promise<boolean> => {
+    const url = tracks.find(track => track.id === trackId)?.enclosureUrl;
+    const bytes = url ? await measureMediaSize(url) : null;
+    if (!url || bytes === null) return false;
+    dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size: { bytes, guess: false } } });
+    return true;
+  };
+
+  const setEnclosureUrl = (track: Track, url: string) => dispatch({
+    type: 'SET_TRACK_ENCLOSURE_URL',
+    payload: { trackId: track.id, url, enclosureType: isVideo ? getVideoMimeType(url) : getAudioMimeType(url) }
+  });
 
   const toggleTrackCollapse = (trackId: string) => {
     setCollapsedTracks(prev => ({
@@ -129,19 +170,7 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                   className="form-input"
                   placeholder={isVideo ? "https://example.com/video.mp4" : "https://example.com/track.mp3"}
                   value={track.enclosureUrl || ''}
-                  onChange={e => {
-                    const url = e.target.value;
-                    dispatch({
-                      type: 'UPDATE_TRACK',
-                      payload: { index, track: { enclosureUrl: url } }
-                    });
-                    if (isVideo && url) {
-                      dispatch({
-                        type: 'UPDATE_TRACK',
-                        payload: { index, track: { enclosureType: getVideoMimeType(url) } }
-                      });
-                    }
-                  }}
+                  onChange={e => setEnclosureUrl(track, e.target.value)}
                   onPaste={async e => {
                     const pastedText = e.clipboardData.getData('text').trim();
                     if (isVideo && isNaddrString(pastedText)) {
@@ -151,18 +180,12 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                       try {
                         const videoData = await resolveNostrVideo(pastedText);
                         if (videoData) {
+                          const { url, mimeType, duration } = videoData;
                           dispatch({
-                            type: 'UPDATE_TRACK',
-                            payload: {
-                              index,
-                              track: {
-                                enclosureUrl: videoData.url,
-                                enclosureType: videoData.mimeType,
-                                enclosureLength: '33',
-                                ...(videoData.duration && { duration: videoData.duration }),
-                              }
-                            }
+                            type: 'SET_TRACK_ENCLOSURE_URL',
+                            payload: { trackId: track.id, url, enclosureType: mimeType, duration }
                           });
+                          await measureFile(track.id, url, { duration, readDuration: false, readSize: true });
                         }
                       } catch (err) {
                         const msg = err instanceof Error ? err.message : 'Failed to resolve Nostr video';
@@ -173,55 +196,26 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                       return;
                     }
                     const url = pastedText;
-                    if (url && url.startsWith('http')) {
+                    if (WEB_URL_RE.test(url)) {
                       e.preventDefault();
                       const isNewUrl = url !== track.enclosureUrl;
-                      dispatch({
-                        type: 'UPDATE_TRACK',
-                        payload: { index, track: { enclosureUrl: url } }
+                      setEnclosureUrl(track, url);
+                      void measureFile(track.id, url, {
+                        duration: track.duration,
+                        readDuration: isNewUrl || !track.duration,
+                        readSize: isNewUrl || !track.enclosureLength
                       });
-                      if (isVideo) {
-                        dispatch({
-                          type: 'UPDATE_TRACK',
-                          payload: { index, track: { enclosureType: getVideoMimeType(url) } }
-                        });
-                      }
-                      if (isNewUrl || !track.duration) {
-                        const duration = await getMediaDuration(url);
-                        if (duration !== null) {
-                          dispatch({
-                            type: 'UPDATE_TRACK',
-                            payload: { index, track: { duration: secondsToHHMMSS(duration) } }
-                          });
-                        }
-                      }
-                      if (isNewUrl || !track.enclosureLength) {
-                        dispatch({
-                          type: 'UPDATE_TRACK',
-                          payload: { index, track: { enclosureLength: '33' } }
-                        });
-                      }
                     }
                   }}
-                  onBlur={async e => {
+                  onBlur={e => {
                     const url = e.target.value;
-                    if (url && url.startsWith('http')) {
-                      if (!track.duration) {
-                        const duration = await getMediaDuration(url);
-                        if (duration !== null) {
-                          dispatch({
-                            type: 'UPDATE_TRACK',
-                            payload: { index, track: { duration: secondsToHHMMSS(duration) } }
-                          });
-                        }
-                      }
-                      if (!track.enclosureLength) {
-                        dispatch({
-                          type: 'UPDATE_TRACK',
-                          payload: { index, track: { enclosureLength: '33' } }
-                        });
-                      }
-                    }
+                    if (!WEB_URL_RE.test(url.trim())) return;
+                    void measureFile(track.id, url, {
+                      duration: track.duration,
+                      // Typed over another file's URL: its duration is not this file's.
+                      readDuration: !track.duration || !!track.originalEnclosure,
+                      readSize: !track.enclosureLength
+                    });
                   }}
                 />
                 {isVideo && resolvingNaddr[index] && (
@@ -239,6 +233,11 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                     Tip: Paste a Nostr naddr to auto-fill video details
                   </div>
                 )}
+                <EnclosureSizeNote
+                  track={track}
+                  label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                  onCheck={() => checkSize(track.id)}
+                />
                 {track.enclosureUrl && (
                   isVideo ? (
                     <video
@@ -383,6 +382,11 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                     type: 'UPDATE_TRACK',
                     payload: { index, track: { trackArtUrl: e.target.value } }
                   })}
+                />
+                <LargerImageOffer
+                  url={track.trackArtUrl}
+                  label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                  onUse={trackArtUrl => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { trackArtUrl } } })}
                 />
               </div>
               <PodcastImagesList

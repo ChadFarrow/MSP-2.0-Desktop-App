@@ -9,6 +9,9 @@ import { parseRssFeed, isPublisherFeed, isVideoFeed, parsePublisherRssFeed } fro
 import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyVideoAlbum } from './types/feed';
 import { pendingHostedStorage } from './utils/storage';
 import { generateTestAlbum } from './utils/testData';
+import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
+import { tracksToMeasure } from './utils/enclosureSize';
+import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
 import { SaveModal } from './components/modals/SaveModal';
@@ -25,7 +28,7 @@ import type { UpdateInfo } from './utils/updater';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { openUrl } from './utils/openUrl';
-import type { Album } from './types/feed';
+import type { Album, Track } from './types/feed';
 import {
   tryAutoUnlockStoredKey,
   checkStoredKey,
@@ -130,6 +133,23 @@ function AppContent() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // A feed just opened can lack a file size (the parser drops `0` and generator
+  // placeholders like the `33` this app wrote until 2026-12) or carry one that MSP
+  // guessed when it was made. Measure those files in the background, a few at a
+  // time, so the feed can be saved and a wrong size gets corrected.
+  const measureOpenedSizes = (tracks: Track[]) => {
+    const queue = tracksToMeasure(tracks);
+    const worker = async () => {
+      for (let track = queue.shift(); track; track = queue.shift()) {
+        const { id: trackId, enclosureUrl: url } = track;
+        // A guess never replaces a size the feed states (withEnclosureMeasured).
+        const size = await resolveMediaSize(url, hhmmssToSeconds(track.duration));
+        dispatch({ type: 'SET_TRACK_MEASURED', payload: { trackId, url, size } });
+      }
+    };
+    for (let i = 0; i < LINK_CHECK_CONCURRENCY; i++) void worker();
+  };
+
   const handleImport = (xml: string, sourceUrl?: string) => {
     try {
       // Check if this is a publisher feed
@@ -147,6 +167,7 @@ function AppContent() {
       if (isVideoFeed(xml)) {
         const videoFeed = parseRssFeed(xml);
         dispatch({ type: 'SET_VIDEO_FEED', payload: videoFeed });
+        measureOpenedSizes(videoFeed.tracks);
         return;
       }
 
@@ -166,6 +187,7 @@ function AppContent() {
       }
 
       dispatch({ type: 'SET_ALBUM', payload: album });
+      measureOpenedSizes(album.tracks);
     } catch (err) {
       alert('Failed to parse feed: ' + (err instanceof Error ? err.message : 'Unknown error'));
     }
@@ -175,6 +197,7 @@ function AppContent() {
     // Clear stale hosted credentials - Nostr/music imports don't use pending hosted storage
     pendingHostedStorage.clear();
     dispatch({ type: 'SET_ALBUM', payload: album });
+    measureOpenedSizes(album.tracks);
   };
 
   const handleNew = (feedType: FeedType = 'album') => {
