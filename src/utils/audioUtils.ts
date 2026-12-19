@@ -1,4 +1,5 @@
 // Audio and duration utilities
+import { fetchMediaSize } from './mediaSizeApi';
 import { getVideoDuration, isVideoUrl } from './videoUtils';
 
 const AUDIO_MIME_BY_EXTENSION: ReadonlyArray<readonly [string, string]> = [
@@ -98,10 +99,10 @@ export function getAudioDuration(url: string): Promise<number | null> {
 export const MIN_PLAUSIBLE_MEDIA_BYTES = 1024;
 
 /** Bytes per second of a 128 kbps encode, used to estimate an unmeasurable file. */
-const ESTIMATED_BYTES_PER_SECOND = 16000;
+export const ESTIMATED_BYTES_PER_SECOND = 16000;
 
 /** Last-resort enclosure size (~5 MB) when neither the host nor a duration will tell us. */
-const FALLBACK_MEDIA_BYTES = 5_000_000;
+export const FALLBACK_MEDIA_BYTES = 5_000_000;
 
 /**
  * Read a media file's real byte size with a HEAD request.
@@ -129,19 +130,46 @@ export async function detectMediaSize(url: string, timeoutMs = 10000): Promise<n
   }
 }
 
+// Paste then blur measures the same URL twice, and so do two tracks with one
+// file; they share one lookup.
+const measuring = new Map<string, Promise<number | null>>();
+
 /**
- * Best-effort enclosure size in bytes. Prefers the host's real Content-Length; falls
- * back to a duration-based estimate, then to a generic value. Always returns a number
- * because RSS requires the enclosure `length` attribute — but only the first branch is
- * a measurement, so prefer it wherever the host allows.
+ * A media file's real byte size, or null when nobody can read it: first the
+ * browser's own HEAD request, then MSP's server (api/media-size.ts), which needs
+ * no CORS headers. Never rejects.
  */
-export async function resolveMediaSize(url: string, durationSeconds?: number | null): Promise<number> {
-  const measured = await detectMediaSize(url);
-  if (measured !== null) return measured;
-  if (durationSeconds && durationSeconds > 0) {
-    return Math.round(durationSeconds * ESTIMATED_BYTES_PER_SECOND);
+export function measureMediaSize(url: string): Promise<number | null> {
+  const key = url.trim();
+  let measurement = measuring.get(key);
+  if (!measurement) {
+    measurement = (async () => {
+      const bytes = (await detectMediaSize(key)) ?? (await fetchMediaSize(key));
+      return bytes !== null && bytes >= MIN_PLAUSIBLE_MEDIA_BYTES ? bytes : null;
+    })().finally(() => measuring.delete(key));
+    measuring.set(key, measurement);
   }
-  return FALLBACK_MEDIA_BYTES;
+  return measurement;
+}
+
+/** An enclosure size, and whether MSP made it up because nobody could read the real one. */
+export interface MediaSize {
+  bytes: number;
+  guess: boolean;
+}
+
+/**
+ * Best-effort enclosure size. The measured size when there is one; else a guess
+ * from the duration, else a generic value. Always a number because RSS requires
+ * the enclosure `length` attribute.
+ */
+export async function resolveMediaSize(url: string, durationSeconds?: number | null): Promise<MediaSize> {
+  const measured = await measureMediaSize(url);
+  if (measured !== null) return { bytes: measured, guess: false };
+  if (durationSeconds && durationSeconds > 0) {
+    return { bytes: Math.round(durationSeconds * ESTIMATED_BYTES_PER_SECOND), guess: true };
+  }
+  return { bytes: FALLBACK_MEDIA_BYTES, guess: true };
 }
 
 /**

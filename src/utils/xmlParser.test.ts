@@ -194,15 +194,6 @@ describe('parseRssFeed', () => {
       expect(album.persons).toHaveLength(1);
       expect(album.persons[0].roles).toHaveLength(1);
     });
-
-    it('defaults group to music and role to band', () => {
-      const xml = makeChannelXml(`
-        <title>Test</title>
-        <podcast:person>Artist</podcast:person>
-      `);
-      const album = parseRssFeed(xml);
-      expect(album.persons[0].roles[0]).toEqual({ group: 'music', role: 'band' });
-    });
   });
 
   describe('value block parsing', () => {

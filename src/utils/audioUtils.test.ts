@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { getAudioMimeType, isKnownAudioFormat, hhmmssToSeconds, detectMediaSize, resolveMediaSize, AUDIO_FILE_TYPES, AUDIO_EXTENSION_LIST } from './audioUtils';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getAudioMimeType, isKnownAudioFormat, hhmmssToSeconds, detectMediaSize, measureMediaSize, resolveMediaSize, AUDIO_FILE_TYPES, AUDIO_EXTENSION_LIST } from './audioUtils';
+import { __resetMediaSizeApiForTests } from './mediaSizeApi';
 
 describe('getAudioMimeType', () => {
   it('detects mp3 as audio/mpeg', () => {
@@ -133,33 +134,106 @@ describe('detectMediaSize', () => {
   });
 });
 
-describe('resolveMediaSize', () => {
-  const withFetch = async (impl: unknown, run: () => Promise<void>) => {
-    const original = globalThis.fetch;
-    globalThis.fetch = impl as typeof fetch;
-    try { await run(); } finally { globalThis.fetch = original; }
+describe('measureMediaSize and resolveMediaSize', () => {
+  const originalFetch = globalThis.fetch;
+  beforeEach(() => __resetMediaSizeApiForTests());
+  afterEach(() => { globalThis.fetch = originalFetch; });
+
+  const FILE = 'https://artist.example/tracks/direct/1/2.flac';
+  const API = `/api/media-size?url=${encodeURIComponent(FILE)}`;
+
+  /** The browser's HEAD to the host, then the request to MSP's own server. */
+  const serve = (host: () => Response | Promise<Response>, api: () => Response | Promise<Response>) => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      return url.startsWith('/api/') ? api() : host();
+    }) as typeof fetch;
+    return calls;
   };
+  const corsBlocked = () => { throw new TypeError('Failed to fetch'); };
+  const json = (body: unknown, init?: ResponseInit) => () => new Response(JSON.stringify(body), init);
 
-  it('prefers the measured size over any estimate', async () => {
-    const ok = async () => ({ ok: true, headers: { get: () => '74784' } });
-    await withFetch(ok, async () => {
-      expect(await resolveMediaSize('https://example.com/a.mp3', 240)).toBe(74784);
-    });
+  it('uses what the browser reads and does not ask the server', async () => {
+    const calls = serve(() => new Response(null, { headers: { 'content-length': '74784' } }), json({ bytes: 1 }));
+    expect(await resolveMediaSize(FILE, 240)).toEqual({ bytes: 74784, guess: false });
+    expect(calls).toEqual([`HEAD ${FILE}`]);
   });
 
-  it('estimates from duration when the host blocks the HEAD', async () => {
-    const blocked = async () => { throw new TypeError('Failed to fetch'); };
-    await withFetch(blocked, async () => {
-      // 240s at 128 kbps => 240 * 16000 bytes
-      expect(await resolveMediaSize('https://example.com/a.mp3', 240)).toBe(3_840_000);
-    });
+  it.each([
+    'https://exa',
+    'https://user:secret@artist.example/a.mp3',
+    'ftp://artist.example/a.mp3',
+    'https://',
+    'not an address'
+  ])('never sends %s to the server', async url => {
+    const calls = serve(corsBlocked, json({ bytes: 41_667_743, type: 'audio/mpeg' }));
+    expect((await resolveMediaSize(url, 211)).guess).toBe(true);
+    expect(calls.filter(call => call.includes('/api/'))).toEqual([]);
   });
 
-  it('falls back to a generic size when neither host nor duration is available', async () => {
-    const blocked = async () => { throw new TypeError('Failed to fetch'); };
-    await withFetch(blocked, async () => {
-      expect(await resolveMediaSize('https://example.com/a.mp3', null)).toBe(5_000_000);
-    });
+  it('asks the server when the browser is blocked (Bandzoogle: no CORS on the first hop)', async () => {
+    const calls = serve(corsBlocked, json({ bytes: 41_667_743, type: 'audio/x-flac' }));
+    expect(await resolveMediaSize(FILE, 211)).toEqual({ bytes: 41_667_743, guess: false });
+    expect(calls).toEqual([`HEAD ${FILE}`, `GET ${API}`]);
+  });
+
+  it('asks the server when the host refuses HEAD', async () => {
+    serve(() => new Response(null, { status: 403 }), json({ bytes: 41_667_743, type: null }));
+    expect(await measureMediaSize(FILE)).toBe(41_667_743);
+  });
+
+  it('guesses from the duration, and says so, when the server does not know either', async () => {
+    serve(corsBlocked, json({ bytes: null, type: null }));
+    // 240 s at 128 kbps => 240 * 16000 bytes
+    expect(await resolveMediaSize(FILE, 240)).toEqual({ bytes: 3_840_000, guess: true });
+    expect(await measureMediaSize(FILE)).toBeNull();
+  });
+
+  it('guesses a generic size with no duration', async () => {
+    serve(corsBlocked, corsBlocked);
+    expect(await resolveMediaSize(FILE, null)).toEqual({ bytes: 5_000_000, guess: true });
+  });
+
+  it.each([
+    ['no such route', () => new Response('<html>', { status: 404 })],
+    ['a page instead of JSON', () => new Response('<html>')],
+    ['a refusal', json({ error: 'Invalid URL' }, { status: 400 })],
+    ['a size that is not a number', json({ bytes: '41667743' })],
+    ['a size too small to be a file', json({ bytes: 33 })],
+    ['an answer with no size', json({})]
+  ])('does not trust the server on %s', async (_name, api) => {
+    serve(corsBlocked, api);
+    expect(await measureMediaSize(FILE)).toBeNull();
+  });
+
+  it('stops asking the server after a 429 until it may ask again', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls = serve(corsBlocked, () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } }));
+      expect(await measureMediaSize(FILE)).toBeNull();
+      expect(await measureMediaSize(FILE)).toBeNull();
+      expect(calls.filter(c => c.includes('/api/'))).toHaveLength(1);
+      vi.advanceTimersByTime(30_001);
+      await measureMediaSize(FILE);
+      expect(calls.filter(c => c.includes('/api/'))).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never sends the server a URL that is not http(s)', async () => {
+    const calls = serve(corsBlocked, json({ bytes: 5000 }));
+    expect(await measureMediaSize('ipfs://abc')).toBeNull();
+    expect(calls.some(c => c.includes('/api/'))).toBe(false);
+  });
+
+  it('measures one URL once at a time, and again later', async () => {
+    const calls = serve(corsBlocked, json({ bytes: 5000 }));
+    expect(await Promise.all([measureMediaSize(FILE), measureMediaSize(` ${FILE} `)])).toEqual([5000, 5000]);
+    expect(calls).toHaveLength(2);
+    await measureMediaSize(FILE);
+    expect(calls).toHaveLength(4);
   });
 });
 
