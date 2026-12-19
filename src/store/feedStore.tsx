@@ -14,6 +14,7 @@ import { probeLink } from '../utils/mediaProbe';
 import { nextTrackPubDate, resequenceTrackDates, trackOrderIssue } from '../utils/trackOrder';
 import { catalogRole, withRole } from '../utils/publisherRole';
 import { withMeasured, type MeasuredField } from '../utils/alternateEnclosure';
+import { enclosureUrlChange, withEnclosureMeasured, type MeasuredEnclosure } from '../utils/enclosureSize';
 import { withPartyGuid } from '../utils/publisherParties';
 
 export type { FeedType };
@@ -36,6 +37,11 @@ export type FeedAction =
   | { type: 'REMOVE_FUNDING'; payload: number }
   | { type: 'ADD_TRACK'; payload?: Track }
   | { type: 'UPDATE_TRACK'; payload: { index: number; track: Partial<Track> } }
+  // A track's media URL, by track id: a pasted Nostr address resolves late. A new
+  // URL drops the old file's size (see enclosureUrlChange).
+  | { type: 'SET_TRACK_ENCLOSURE_URL'; payload: { trackId: string; url: string; enclosureType: string; duration?: string } }
+  // A duration or size lookup that lands late: by track id and URL, never by index (see withEnclosureMeasured).
+  | { type: 'SET_TRACK_MEASURED'; payload: { trackId: string; url: string } & MeasuredEnclosure }
   // A Podcast Index lookup that lands late: by URL, never by position (see withPartyGuid).
   | { type: 'SET_PUBLISHER_GUID'; payload: { feedUrl: string; feedGuid: string } }
   // A size or height lookup that lands late: by id, never by index (see withMeasured).
@@ -146,6 +152,22 @@ function updateActiveFeed(state: FeedState, albumUpdate: Album): FeedState {
     return { ...state, videoFeed: albumUpdate, isDirty: true };
   }
   return { ...state, album: albumUpdate, isDirty: true };
+}
+
+// Change one track by id, in whichever feed has it: a lookup can land after the
+// user switched between Album and Video. Unchanged state when the track is gone
+// or `change` returns null.
+function updateTrackById(state: FeedState, trackId: string, change: (track: Track) => Partial<Track> | null): FeedState {
+  for (const slot of ['album', 'videoFeed'] as const) {
+    const feed = state[slot];
+    const track = feed?.tracks.find(t => t.id === trackId);
+    if (!feed || !track) continue;
+    const patch = change(track);
+    if (!patch) return state;
+    const tracks = feed.tracks.map(t => (t.id === trackId ? { ...t, ...patch } : t));
+    return { ...state, [slot]: { ...feed, tracks }, isDirty: true };
+  }
+  return state;
 }
 
 // What the Feed check reads: the feed the user is looking at.
@@ -360,6 +382,19 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
           i === action.payload.index ? { ...t, ...action.payload.track } : t
         )
       });
+
+    case 'SET_TRACK_ENCLOSURE_URL': {
+      const { trackId, url, enclosureType, duration } = action.payload;
+      return updateTrackById(state, trackId, track => ({
+        ...enclosureUrlChange(track, url, enclosureType),
+        ...(duration ? { duration } : {})
+      }));
+    }
+
+    case 'SET_TRACK_MEASURED': {
+      const { trackId, url, ...found } = action.payload;
+      return updateTrackById(state, trackId, track => withEnclosureMeasured(track, url, found));
+    }
 
     case 'SET_PUBLISHER_GUID': {
       // The lookup started when the URL was typed or the feed opened; the user may

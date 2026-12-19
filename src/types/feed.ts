@@ -227,6 +227,9 @@ export interface PublisherReference {
   rel?: string;
 }
 
+/** What a track says about its main file. */
+export type TrackEnclosure = Pick<Track, 'enclosureUrl' | 'enclosureLength' | 'enclosureType' | 'enclosureLengthGuess'>;
+
 export interface Track {
   id: string;
   trackNumber: number;
@@ -239,6 +242,13 @@ export interface Track {
   enclosureUrl: string;
   enclosureLength: string;
   enclosureType: string;
+  /**
+   * Editor only, never in the XML. True: enclosureLength is MSP's guess, because
+   * nobody could read the real size. False: measured. Absent: the feed stated it.
+   */
+  enclosureLengthGuess?: boolean;
+  /** Editor only, never in the XML: the file before its URL was edited. See utils/enclosureSize.ts. */
+  originalEnclosure?: TrackEnclosure;
   duration: string;
   explicit: boolean;
   trackArtUrl?: string;
