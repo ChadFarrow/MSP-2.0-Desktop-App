@@ -84,7 +84,15 @@ export function PublisherInfoSection({ publisherFeed, dispatch }: PublisherInfoS
               title="Generate new GUID"
               onClick={() => {
                 if (confirm('Generate a new GUID? This will create a new feed identity. Only do this if you are using this feed as a template for a new publisher feed.')) {
-                  dispatch({ type: 'UPDATE_PUBLISHER_FEED', payload: { podcastGuid: crypto.randomUUID() } });
+                  dispatch({
+                    type: 'UPDATE_PUBLISHER_FEED',
+                    payload: {
+                      podcastGuid: crypto.randomUUID(),
+                      // A new feed must not be uploaded over the old one's file. A feed
+                      // that had no GUID is still the same feed.
+                      ...(publisherFeed.podcastGuid.trim() ? { sourceFileName: undefined } : {})
+                    }
+                  });
                 }
               }}
             >

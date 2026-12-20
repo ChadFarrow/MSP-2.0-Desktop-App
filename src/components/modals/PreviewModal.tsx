@@ -174,7 +174,8 @@ export function PreviewModal({ onClose, album, publisherFeed, feedType = 'album'
   const handleDownload = () => {
     const feedTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
     const author = isPublisherMode ? publisherFeed?.author : undefined;
-    downloadXml(xml, feedFileName(feedTitle, author));
+    const { sourceFileName } = isPublisherMode && publisherFeed ? publisherFeed : album;
+    downloadXml(xml, feedFileName(feedTitle, author, sourceFileName));
     setMessage({ type: 'success', text: 'Download started' });
     setTimeout(() => setMessage(null), 2000);
   };

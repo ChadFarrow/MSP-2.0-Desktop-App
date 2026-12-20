@@ -283,6 +283,10 @@ export interface Track {
 }
 
 export interface Album {
+  // Name of the file this feed was imported from, proposed again for a download
+  // (utils/downloadName.ts). Kept in this browser only, never written to the XML.
+  sourceFileName?: string;
+
   // Basic Info
   title: string;
   author: string;
@@ -412,6 +416,10 @@ export interface PublisherFeed {
 
   // URL feed was imported from (used to auto-populate Publisher Feed URL field)
   sourceUrl?: string;
+
+  // Name of the file this feed was imported from, proposed again for a download
+  // (utils/downloadName.ts). Kept in this browser only, never written to the XML.
+  sourceFileName?: string;
 }
 
 // Default empty track (defined first so createEmptyAlbum can use it)
