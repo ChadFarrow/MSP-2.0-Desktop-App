@@ -375,7 +375,22 @@ describe('getShouldFixIssues', () => {
     album.tracks.reverse();
     const issues = getShouldFixIssues(albumFeed(album));
     expect(codes(issues)).toEqual(['track-order']);
+    expect(issues[0].message).toContain('Fix track numbers');
+  });
+
+  it('points a video feed at the pub date fix', () => {
+    const album = { ...goodAlbum(), medium: 'video' as const };
+    album.tracks.reverse();
+    const issues = getShouldFixIssues(albumFeed(album));
+    expect(codes(issues)).toEqual(['track-order']);
     expect(issues[0].message).toContain('Fix pub dates');
+  });
+
+  it('does not flag a music track whose date is newer than the tracks above it', () => {
+    // A track added later carries its real release date; apps order an album by track number.
+    const album = goodAlbum();
+    album.tracks[album.tracks.length - 1].pubDate = 'Sun, 20 Dec 2026 17:41:06 GMT';
+    expect(getShouldFixIssues(albumFeed(album))).toEqual([]);
   });
 
   it('never flags an empty field the Save gate already reports', () => {
