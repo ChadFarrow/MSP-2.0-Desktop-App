@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nextTrackPubDate, resequenceTrackDates, trackOrderIssue, TRACK_DATE_STEP_MS } from './trackOrder';
+import { newTrackPubDate, nextTrackPubDate, ordersByTrackNumber, resequenceTrackDates, trackOrderIssue, TRACK_DATE_STEP_MS } from './trackOrder';
 import { createEmptyTrack } from '../types/feed';
 import type { Track } from '../types/feed';
 
@@ -144,22 +144,22 @@ describe('resequenceTrackDates', () => {
   });
 });
 
-describe('trackOrderIssue', () => {
+describe('trackOrderIssue on a video feed', () => {
   it('flags creation-order timestamps as a date problem', () => {
     const tracks = makeTracks([
       'Sat, 01 Feb 2025 00:00:00 GMT',
       'Sat, 01 Feb 2025 00:01:00 GMT',
       'Sat, 01 Feb 2025 00:02:00 GMT'
     ]);
-    expect(trackOrderIssue(tracks)).toBe('dates');
+    expect(trackOrderIssue(tracks, 'video')).toBe('dates');
   });
 
   it('flags identical dates, since apps are free to order a tie either way', () => {
-    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE, ALBUM_PUB_DATE]))).toBe('dates');
+    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE, ALBUM_PUB_DATE]), 'video')).toBe('dates');
   });
 
   it('flags unparseable dates', () => {
-    expect(trackOrderIssue(makeTracks([undefined, undefined]))).toBe('dates');
+    expect(trackOrderIssue(makeTracks([undefined, undefined]), 'video')).toBe('dates');
   });
 
   it('flags descending episode numbers as a reversed import', () => {
@@ -170,14 +170,14 @@ describe('trackOrderIssue', () => {
       'Mon, 06 Jan 2025 00:00:00 GMT'
     ]);
     tracks.forEach((track, i) => { track.episode = tracks.length - i; });
-    expect(trackOrderIssue(tracks)).toBe('reversed');
+    expect(trackOrderIssue(tracks, 'video')).toBe('reversed');
   });
 
   it('prefers "reversed" over "dates" when both look wrong', () => {
     const tracks = makeTracks([ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
     tracks[0].episode = 2;
     tracks[1].episode = 1;
-    expect(trackOrderIssue(tracks)).toBe('reversed');
+    expect(trackOrderIssue(tracks, 'video')).toBe('reversed');
   });
 
   it('returns null for a correctly ordered album', () => {
@@ -187,15 +187,15 @@ describe('trackOrderIssue', () => {
       'Sat, 01 Feb 2025 00:00:00 GMT'
     ]);
     tracks.forEach((track, i) => { track.episode = i + 1; });
-    expect(trackOrderIssue(tracks)).toBeNull();
+    expect(trackOrderIssue(tracks, 'video')).toBeNull();
   });
 
   it('returns null for a single track', () => {
-    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE]))).toBeNull();
+    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE]), 'video')).toBeNull();
   });
 
   it('returns null for an empty list', () => {
-    expect(trackOrderIssue([])).toBeNull();
+    expect(trackOrderIssue([], 'video')).toBeNull();
   });
 
   it('does not flag ascending episode numbers on a well-dated album', () => {
@@ -205,7 +205,7 @@ describe('trackOrderIssue', () => {
     ]);
     tracks[0].episode = 1;
     tracks[1].episode = 2;
-    expect(trackOrderIssue(tracks)).toBeNull();
+    expect(trackOrderIssue(tracks, 'video')).toBeNull();
   });
 
   it('clears once resequenceTrackDates has run', () => {
@@ -214,6 +214,74 @@ describe('trackOrderIssue', () => {
       'Sat, 01 Feb 2025 00:00:00 GMT',
       'Sat, 01 Feb 2025 00:02:00 GMT'
     ]);
-    expect(trackOrderIssue(resequenceTrackDates(tracks, ALBUM_PUB_DATE))).toBeNull();
+    expect(trackOrderIssue(resequenceTrackDates(tracks, ALBUM_PUB_DATE), 'video')).toBeNull();
+  });
+});
+
+describe('ordersByTrackNumber', () => {
+  it('is true for music and false for video', () => {
+    expect(ordersByTrackNumber('music')).toBe(true);
+    expect(ordersByTrackNumber('video')).toBe(false);
+  });
+});
+
+describe('newTrackPubDate', () => {
+  const NOW = new Date('2026-12-20T17:41:06Z');
+
+  it('gives a new music track the current time, newer than every track above it', () => {
+    // Strange Love, 2026-12-20: a track added today got 11 Feb (oldest minus a minute), so
+    // the feed said the newest track was the oldest.
+    const tracks = makeTracks(['Thu, 21 May 2026 09:01:06 GMT', 'Wed, 11 Feb 2026 05:56:00 GMT']);
+    expect(newTrackPubDate('music', tracks, ALBUM_PUB_DATE, NOW)).toBe('Sun, 20 Dec 2026 17:41:06 GMT');
+  });
+
+  it('gives the first music track the current time, not the album date', () => {
+    expect(newTrackPubDate('music', [], ALBUM_PUB_DATE, NOW)).toBe('Sun, 20 Dec 2026 17:41:06 GMT');
+  });
+
+  it('keeps the descending ladder for a video feed', () => {
+    const tracks = makeTracks(['Sat, 01 Feb 2025 00:01:00 GMT']);
+    expect(newTrackPubDate('video', tracks, ALBUM_PUB_DATE, NOW)).toBe(nextTrackPubDate(tracks, ALBUM_PUB_DATE));
+  });
+});
+
+describe('trackOrderIssue on a music album', () => {
+  const numbered = (dates: string[], numbers: (number | undefined)[]) =>
+    makeTracks(dates).map((t, i) => ({ ...t, episode: numbers[i] }));
+
+  it('accepts any dates when the track numbers ascend', () => {
+    // A track added later carries a newer date at the bottom of the list. Apps order by number.
+    const tracks = numbered(
+      ['Thu, 21 May 2026 09:01:06 GMT', 'Wed, 11 Feb 2026 06:01:00 GMT', 'Sun, 20 Dec 2026 17:41:06 GMT'],
+      [1, 2, 3]
+    );
+    expect(trackOrderIssue(tracks, 'music')).toBeNull();
+  });
+
+  it('accepts identical and unparseable dates', () => {
+    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE, ALBUM_PUB_DATE]), 'music')).toBeNull();
+    expect(trackOrderIssue(makeTracks([undefined, undefined]), 'music')).toBeNull();
+  });
+
+  it('falls back to trackNumber where a track has no episode', () => {
+    const tracks = numbered([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE], [1, undefined, 3]);
+    expect(trackOrderIssue(tracks, 'music')).toBeNull();
+  });
+
+  it('flags numbers that do not ascend down the list', () => {
+    expect(trackOrderIssue(numbered([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE], [1, 3, 2]), 'music')).toBe('numbers');
+  });
+
+  it('flags a repeated number, since a tie leaves the order up to the app', () => {
+    expect(trackOrderIssue(numbered([ALBUM_PUB_DATE, ALBUM_PUB_DATE], [1, 1]), 'music')).toBe('numbers');
+  });
+
+  it('still flags a reversed import first', () => {
+    expect(trackOrderIssue(numbered([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE], [3, 2, 1]), 'music')).toBe('reversed');
+  });
+
+  it('returns null for one track or none', () => {
+    expect(trackOrderIssue(makeTracks([ALBUM_PUB_DATE]), 'music')).toBeNull();
+    expect(trackOrderIssue([], 'music')).toBeNull();
   });
 });
