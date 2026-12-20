@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
+import { feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
 import type { PublishProgress } from '../../utils/nostrSync';
@@ -425,9 +426,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         case 'download': {
           const xml = generateCurrentFeedXml();
           const feedTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
-          const publisherName = isPublisherMode && publisherFeed?.author ? `${publisherFeed.author}_` : '';
-          const filename = `${publisherName}${feedTitle || 'feed'}.xml`.replace(/[^a-z0-9.-]/gi, '_');
-          downloadXml(xml, filename);
+          const author = isPublisherMode ? publisherFeed?.author : undefined;
+          downloadXml(xml, feedFileName(feedTitle, author));
           showSuccessAndClose('Download started');
           break;
         }

@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
+import { feedFileName } from '../../utils/downloadName';
 import type { Album, PublisherFeed } from '../../types/feed';
 import type { FeedType } from '../../store/feedStore';
 import { ModalWrapper } from './ModalWrapper';
@@ -172,9 +173,8 @@ export function PreviewModal({ onClose, album, publisherFeed, feedType = 'album'
 
   const handleDownload = () => {
     const feedTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
-    const publisherName = isPublisherMode && publisherFeed?.author ? `${publisherFeed.author}_` : '';
-    const filename = `${publisherName}${feedTitle || 'feed'}.xml`.replace(/[^a-z0-9.-]/gi, '_');
-    downloadXml(xml, filename);
+    const author = isPublisherMode ? publisherFeed?.author : undefined;
+    downloadXml(xml, feedFileName(feedTitle, author));
     setMessage({ type: 'success', text: 'Download started' });
     setTimeout(() => setMessage(null), 2000);
   };
