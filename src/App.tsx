@@ -10,6 +10,7 @@ import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyVideoAlbum } fro
 import { pendingHostedStorage, hostedFeedStorage } from './utils/storage';
 import { generateTestAlbum } from './utils/testData';
 import { regenerateAlbumGuids, withoutIdentityPassthrough } from './utils/regenerateGuids';
+import { fileNameOfFile, fileNameOfUrl } from './utils/downloadName';
 import { listingFlags } from './utils/listing';
 import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
@@ -188,7 +189,13 @@ function AppContent() {
 
   // regenerateGuids: used by the template/"duplicate this feed" flow so a new feed
   // gets fresh feed + per-track GUIDs instead of inheriting the source's identities.
-  const handleImport = (xml: string, sourceUrl?: string, regenerateGuids = false) => {
+  const handleImport = (xml: string, sourceUrl?: string, fileName?: string, regenerateGuids = false) => {
+    // The name this feed's own file has on its server, proposed again for a
+    // download. A template is a new feed, so it takes its name from its title.
+    const sourceFileName = regenerateGuids ? undefined
+      : fileName ? fileNameOfFile(fileName)
+      : sourceUrl ? fileNameOfUrl(sourceUrl)
+      : undefined;
     // Open the Feed check on the feed just swapped in, with what the source XML
     // says. Dispatched after SET_*, so findings bind to the new feed's tracks.
     // A template gets new GUIDs, so it is not the feed that owns the source's.
@@ -216,6 +223,7 @@ function AppContent() {
           publisherFeed.unknownChannelElements = withoutIdentityPassthrough(publisherFeed.unknownChannelElements);
           Object.assign(publisherFeed, listingFlags('listed'));
         }
+        publisherFeed.sourceFileName = sourceFileName;
         dispatch({ type: 'SET_PUBLISHER_FEED', payload: publisherFeed });
         openFeedCheck();
         return;
@@ -224,6 +232,7 @@ function AppContent() {
       // Check if this is a video feed
       if (isVideoFeed(xml)) {
         const videoFeed = parseRssFeed(xml);
+        videoFeed.sourceFileName = sourceFileName;
         dispatch({ type: 'SET_VIDEO_FEED', payload: regenerateGuids ? regenerateAlbumGuids(videoFeed) : videoFeed });
         openFeedCheck();
         measureOpenedSizes(videoFeed.tracks);
@@ -232,6 +241,7 @@ function AppContent() {
 
       // Parse as regular album feed
       const album = parseRssFeed(xml);
+      album.sourceFileName = sourceFileName;
 
       // Warn if not a music feed
       if (album.medium !== 'music') {
@@ -296,7 +306,7 @@ function AppContent() {
   const handleTemplateImport = (xml: string) => {
     // Import without sourceUrl so hosted link isn't set; regenerate feed + track
     // GUIDs so the template doesn't clone the source feed's track identities.
-    handleImport(xml, undefined, true);
+    handleImport(xml, undefined, undefined, true);
     pendingHostedStorage.clear();
   };
 

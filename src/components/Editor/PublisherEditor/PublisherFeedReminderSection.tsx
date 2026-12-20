@@ -4,7 +4,7 @@ import { getFeedUrlError, normalizeFeedUrl } from '../../../utils/urlValidation'
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../utils/verifyFeedUrl';
 import { Section } from '../../Section';
 import { generatePublisherRssFeed, downloadXml } from '../../../utils/xmlGenerator';
-import { toFileNamePart } from '../../../utils/downloadName';
+import { safeFileName, toFileNamePart } from '../../../utils/downloadName';
 import {
   createHostedFeed,
   createHostedFeedWithNostr,
@@ -133,7 +133,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
   const handleDownload = () => {
     const xml = generatePublisherRssFeed({ ...publisherFeed, lastBuildDate: new Date().toUTCString() });
     const safeTitle = toFileNamePart(publisherFeed.title, { fallback: 'publisher-feed' });
-    downloadXml(xml, `${safeTitle}.xml`);
+    downloadXml(xml, safeFileName(publisherFeed.sourceFileName) ?? `${safeTitle}.xml`);
   };
 
   const handleSubmitToPodcastIndex = async () => {

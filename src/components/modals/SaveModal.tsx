@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
-import { feedFileName } from '../../utils/downloadName';
+import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
 import { publishToNsite, defaultSiteId } from '../../utils/nsite';
@@ -540,7 +540,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           const xml = generateCurrentFeedXml();
           const feedTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
           const author = isPublisherMode ? publisherFeed?.author : undefined;
-          downloadXml(xml, feedFileName(feedTitle, author));
+          const { sourceFileName } = isPublisherMode && publisherFeed ? publisherFeed : album;
+          downloadXml(xml, feedFileName(feedTitle, author, sourceFileName));
           showSuccessAndClose('Download started');
           break;
         }
@@ -1143,7 +1144,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           )}
           {mode === 'download' && (
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '16px' }}>
-              Download the RSS feed as an XML file to your computer.
+              Download the RSS feed as an XML file to your computer. Already on your server? {REUPLOAD_NOTE}
             </p>
           )}
           {mode === 'clipboard' && (

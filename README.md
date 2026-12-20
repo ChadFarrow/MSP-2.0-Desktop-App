@@ -248,7 +248,7 @@ There are nine destinations. Album and Video mode see all nine; Publisher mode s
 same list minus **Publish to Nostr Music**.
 
 - **Local Storage** - Save to your browser's local storage. Data persists until you clear browser data.
-- **Download XML** - Download the RSS feed as an XML file to your computer.
+- **Download XML** - Download the RSS feed as an XML file to your computer. A feed imported from a file or a URL keeps that file's name, so you can upload it over the old one.
 - **Copy to Clipboard** - Copy the RSS XML to your clipboard for pasting elsewhere.
 - **Host on MSP** - Host your feed on MSP servers. Get a permanent subscribable URL (`https://musicsideproject.com/api/hosted/{feedId}.xml`) to use in any podcast app. Sign in with email or Nostr so the feed is owned by your account and editable from any device. Enable **Draft mode** to host without notifying Podcast Index or sending a podping.
 - **Submit to PodcastIndex** - Submit a feed URL to Podcast Index so it gets indexed and becomes discoverable in apps like Fountain, Castamatic, and others.

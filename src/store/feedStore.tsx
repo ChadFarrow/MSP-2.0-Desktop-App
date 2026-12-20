@@ -407,6 +407,9 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const next = updateActiveFeed(state, {
         ...activeAlbum,
         ...(podcastGuid === undefined ? {} : { podcastGuid }),
+        // Feed and track GUIDs together make a new album out of this one, and its
+        // download must not replace the old album's file (NewFeedGuidModal).
+        ...(podcastGuid !== undefined && action.payload.trackGuids ? { sourceFileName: undefined } : {}),
         tracks: activeAlbum.tracks.map(t => (trackGuids[t.id] ? { ...t, guid: trackGuids[t.id] } : t))
       });
       // Under a new feed GUID this is another feed, and any track GUID it keeps

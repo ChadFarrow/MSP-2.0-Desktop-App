@@ -612,3 +612,18 @@ describe('feedReducer RENEW_GUIDS', () => {
     expect(feedReducer(state, { type: 'RESET' }).knownFeeds).toBe(known);
   });
 });
+
+describe('RENEW_GUIDS and the imported file name', () => {
+  const album = (): Album => ({ ...albumWith([ALBUM_PUB_DATE]), podcastGuid: 'old', sourceFileName: 'feed.xml' });
+  const renew = (payload: { podcastGuid?: string; trackGuids?: Record<string, string> }) =>
+    feedReducer(makeState(album()), { type: 'RENEW_GUIDS', payload }).album.sourceFileName;
+
+  it('drops the name when feed and tracks get new GUIDs: that is a new album', () => {
+    expect(renew({ podcastGuid: 'new', trackGuids: freshTrackGuids(album().tracks) })).toBeUndefined();
+  });
+
+  it('keeps the name when only the feed or only its tracks get one: that is the same album', () => {
+    expect(renew({ podcastGuid: 'new' })).toBe('feed.xml');
+    expect(renew({ trackGuids: freshTrackGuids(album().tracks) })).toBe('feed.xml');
+  });
+});
