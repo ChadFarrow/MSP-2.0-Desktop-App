@@ -10,6 +10,7 @@ import { RecipientsList } from '../RecipientsList';
 import { FundingFields } from '../FundingFields';
 import { ArtworkFields } from '../ArtworkFields';
 import { PodcastImagesList } from '../PodcastImagesList';
+import { LocationFields } from '../LocationFields';
 import { CreditsSection } from './CreditsSection';
 import { PublisherLookupSection } from './PublisherLookupSection';
 import { TracksSection } from './TracksSection';
@@ -92,6 +93,16 @@ export function Editor() {
                 onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { description: e.target.value } })}
               />
             </div>
+            {/* <podcast:location>: where the artist is based (creator), and an
+                optional place the music is about (subject). Keyed on the
+                feed's GUID, which New and an import replace, so search
+                results of the last feed do not stay on screen. */}
+            <LocationFields
+              key={album.podcastGuid}
+              locations={album.locations}
+              language={album.language}
+              onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}
+            />
             <div className="form-group">
               <label className="form-label">Podcast GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
               <input
