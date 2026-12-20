@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { listFeedsLocal, loadFeedLocal, deleteFeedLocal, formatFeedDate } from '../utils/localFeedStorage';
-import type { FeedSummary } from '../utils/localFeedStorage';
+import type { FeedSummary, OpenedLocalFeed } from '../utils/localFeedStorage';
 
 interface FeedSidebarProps {
   isOpen: boolean;
-  onLoadFeed: (xml: string, id: string, feedType: 'album' | 'video' | 'publisher') => void;
-  onDeleteFeed?: () => void;
+  onLoadFeed: (feed: OpenedLocalFeed) => void;
+  onDeleteFeed?: (id: string) => void;
   currentFeedId: string | undefined;
   refreshKey?: number;
 }
@@ -41,8 +41,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
     setDeleteConfirmId(null);
     setLoadingId(feed.id);
     try {
-      const fullFeed = await loadFeedLocal(feed.id);
-      onLoadFeed(fullFeed.xml, fullFeed.id, fullFeed.feed_type);
+      onLoadFeed(await loadFeedLocal(feed.id));
     } catch (err) {
       console.error('FeedSidebar: loadFeedLocal error', err);
       alert('Failed to load feed: ' + (err instanceof Error ? err.message : 'Unknown error'));
@@ -61,9 +60,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
       await deleteFeedLocal(id);
       setFeeds(prev => prev.filter(f => f.id !== id));
       setDeleteConfirmId(null);
-      if (id === currentFeedId) {
-        onDeleteFeed?.();
-      }
+      onDeleteFeed?.(id);
     } catch (err) {
       console.error('FeedSidebar: deleteFeedLocal error', err);
     }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { feedReducer, emptyFeedCheck } from './feedStore';
+import { feedReducer, emptyFeedCheck, activeLocalFile } from './feedStore';
 import type { FeedState, FeedAction } from './feedStore';
 import type { Album, AlternateEnclosure } from '../types/feed';
 import type { FeedIssue } from '../utils/feedChecks';
@@ -973,5 +973,70 @@ describe('feedReducer SET_PUBLISHER_GUID', () => {
   it('changes nothing when the URL was edited meanwhile', () => {
     const state = withPublisher({ publisher: { feedGuid: '', feedUrl: 'https://example.com/artist.xm' } });
     expect(found(state)).toBe(state);
+  });
+});
+
+// The local file sits on the feed, so a save can only go back to the file of that feed.
+// One id beside the store, as before 2026-12, survived New, an import and a switch of
+// type: the next save then took the file of another feed.
+describe('feedReducer local file', () => {
+  const localFile = { id: 'my_album', guid: 'a' };
+  const withFile = (): FeedState => ({
+    ...stateWithAlbum({ ...albumWith([]), localFile, sourceFileName: 'my_album.xml' }),
+    publisherFeed: { ...createEmptyPublisherFeed(), podcastGuid: 'p', localFile: { id: 'label', guid: 'p' }, sourceFileName: 'label.xml' }
+  });
+
+  const file = { localFile: { id: 'x', guid: null }, sourceFileName: 'feed.xml' };
+
+  it('SET_LOCAL_FILE goes to the feed that was saved and is not an edit', () => {
+    const before = stateWithAlbum(albumWith([]));
+    const { podcastGuid } = before.album;
+    const album = feedReducer(before, { type: 'SET_LOCAL_FILE', payload: { feedType: 'album', podcastGuid, ...file } });
+    expect(album.album).toEqual({ ...before.album, ...file });
+    expect(album.isDirty).toBe(false);
+
+    // Saved, then switched back to Album before the save was done.
+    const publisher = feedReducer(withFile(), { type: 'SET_LOCAL_FILE', payload: { feedType: 'publisher', podcastGuid: 'p', ...file } });
+    expect(publisher.publisherFeed).toMatchObject(file);
+    expect(publisher.album.localFile).toEqual(localFile);
+  });
+
+  it('SET_LOCAL_FILE skips a feed that was opened while the save still ran', () => {
+    const state = withFile();
+    expect(feedReducer(state, { type: 'SET_LOCAL_FILE', payload: { feedType: 'album', podcastGuid: 'the one before', ...file } })).toBe(state);
+  });
+
+  it('each feed type has its own file', () => {
+    const state = withFile();
+    expect(activeLocalFile(state)).toEqual(localFile);
+    expect(activeLocalFile({ ...state, feedType: 'publisher' })).toEqual({ id: 'label', guid: 'p' });
+    expect(activeLocalFile(feedReducer(state, { type: 'CREATE_NEW_VIDEO_FEED' }))).toBeUndefined();
+  });
+
+  it('a new feed and a loaded one have no file of the feed before', () => {
+    expect(activeLocalFile(feedReducer(withFile(), { type: 'SET_ALBUM', payload: createEmptyAlbum() }))).toBeUndefined();
+    expect(activeLocalFile(feedReducer(withFile(), { type: 'CREATE_NEW_PUBLISHER_FEED' }))).toBeUndefined();
+  });
+
+  it('an edit keeps it', () => {
+    const state = feedReducer(withFile(), { type: 'UPDATE_ALBUM', payload: { title: 'New', podcastGuid: 'b' } });
+    expect(activeLocalFile(state)).toEqual(localFile);
+  });
+
+  it('FORGET_LOCAL_FILE drops it from the feed that has it, on screen or not', () => {
+    const state = feedReducer(withFile(), { type: 'FORGET_LOCAL_FILE', payload: 'label' });
+    expect(state.publisherFeed?.localFile).toBeUndefined();
+    expect(state.publisherFeed?.sourceFileName).toBe('label.xml');
+    expect(state.album.localFile).toEqual(localFile);
+    expect(feedReducer(state, { type: 'FORGET_LOCAL_FILE', payload: 'other' })).toBe(state);
+  });
+
+  it('a new publisher GUID that drops the imported name drops the file too', () => {
+    const state: FeedState = { ...withFile(), feedType: 'publisher' };
+    // What PublisherInfoSection sends from its "generate" button.
+    const renewed = feedReducer(state, { type: 'UPDATE_PUBLISHER_FEED', payload: { podcastGuid: 'q', sourceFileName: undefined } });
+    expect(activeLocalFile(renewed)).toBeUndefined();
+    const typed = feedReducer(state, { type: 'UPDATE_PUBLISHER_FEED', payload: { podcastGuid: 'q' } });
+    expect(activeLocalFile(typed)).toEqual({ id: 'label', guid: 'p' });
   });
 });

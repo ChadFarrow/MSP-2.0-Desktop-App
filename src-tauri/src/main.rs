@@ -13,7 +13,8 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write as _;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
 use uuid::Uuid;
@@ -82,6 +83,19 @@ struct LocalFeed {
     xml: String,
     created_at: u64,
     updated_at: u64,
+    /// The feed's <podcast:guid>. The frontend sends it back with the id on the next save.
+    #[serde(default)]
+    guid: Option<String>,
+    /// Name of the feed's .xml file. None for a legacy .json feed, whose name is an internal id.
+    #[serde(default)]
+    file_name: Option<String>,
+}
+
+/// The local file that an open feed was loaded from or last saved to.
+#[derive(Deserialize)]
+struct LocalFeedRef {
+    id: String,
+    guid: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -203,19 +217,26 @@ fn get_data_dir() -> Result<PathBuf, String> {
     Ok(feeds_dir)
 }
 
-/// Extract the first <title> value from RSS XML
-fn extract_xml_title(xml: &str) -> Option<String> {
-    // Look for <title> inside <channel> (skip xml declaration and rss tag)
-    let channel_start = xml.find("<channel")?;
-    let xml_after = &xml[channel_start..];
-    let start = xml_after.find("<title>")? + 7;
-    let end = xml_after[start..].find("</title>")?;
-    let title = xml_after[start..start + end].trim();
+/// Extract the text of the first <tag> inside <channel> of RSS XML
+fn extract_channel_text(xml: &str, tag: &str) -> Option<String> {
+    // Skip the xml declaration and the rss tag
+    let xml = &xml[xml.find("<channel")?..];
+    let open = format!("<{}>", tag);
+    let xml = &xml[xml.find(&open)? + open.len()..];
+    let text = xml[..xml.find(&format!("</{}>", tag))?].trim();
     // Strip CDATA if present
-    let title = title.strip_prefix("<![CDATA[").unwrap_or(title);
-    let title = title.strip_suffix("]]>").unwrap_or(title);
-    let title = title.trim();
-    if title.is_empty() { None } else { Some(title.to_string()) }
+    let text = text.strip_prefix("<![CDATA[").unwrap_or(text);
+    let text = text.strip_suffix("]]>").unwrap_or(text);
+    let text = text.trim();
+    if text.is_empty() { None } else { Some(text.to_string()) }
+}
+
+fn extract_xml_title(xml: &str) -> Option<String> {
+    extract_channel_text(xml, "title")
+}
+
+fn extract_xml_guid(xml: &str) -> Option<String> {
+    extract_channel_text(xml, "podcast:guid")
 }
 
 /// Detect feed type from RSS XML content
@@ -231,44 +252,145 @@ fn detect_feed_type(xml: &str) -> String {
     }
 }
 
-/// Sanitize a title into a safe filename
-fn sanitize_filename(title: &str) -> String {
-    let sanitized: String = title
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '_' })
-        .collect();
-    let mut result = String::new();
-    let mut last_was_separator = false;
-    for c in sanitized.trim().chars() {
-        if c == ' ' || c == '_' {
-            if !last_was_separator {
-                result.push('_');
-            }
-            last_was_separator = true;
-        } else {
-            result.push(c);
-            last_was_separator = false;
+/// Longest stem made from a title, in bytes. File systems allow 255 bytes for the
+/// whole name, which also takes a number and ".xml".
+const MAX_TITLE_STEM_BYTES: usize = 200;
+
+/// A title as the stem of a new file name: lower case, words joined by '_'.
+/// Letters that are not Latin stay, so the folder remains readable.
+fn title_stem(title: &str) -> String {
+    let mut stem = String::new();
+    for c in title.chars() {
+        if c.is_alphanumeric() || c == '-' {
+            stem.extend(c.to_lowercase());
+        } else if !stem.is_empty() && !stem.ends_with('_') {
+            stem.push('_');
         }
     }
-    let result = result.trim_matches('_').to_string();
-    if result.is_empty() { "Untitled".to_string() } else { result }
+    let mut end = stem.len().min(MAX_TITLE_STEM_BYTES);
+    while !stem.is_char_boundary(end) {
+        end -= 1;
+    }
+    stem.truncate(end);
+    let stem = stem.trim_end_matches('_');
+    if stem.is_empty() {
+        "untitled".to_string()
+    } else if is_windows_device(stem) {
+        format!("{}_feed", stem)
+    } else {
+        stem.to_string()
+    }
 }
 
-/// Find a unique filename, appending _2, _3, etc. if needed
-fn unique_filename(feeds_dir: &std::path::Path, base: &str, current_slug: Option<&str>) -> String {
-    let candidate = base.to_string();
-    let xml_path = feeds_dir.join(format!("{}.xml", candidate));
-    if !xml_path.exists() || current_slug == Some(base) {
-        return candidate;
+/// Windows opens a device, not a file, for these names, with any extension.
+fn is_windows_device(stem: &str) -> bool {
+    let name = stem.split('.').next().unwrap_or_default().trim_end().to_ascii_lowercase();
+    match name.as_str() {
+        "con" | "prn" | "aux" | "nul" => true,
+        _ => name
+            .strip_prefix("com")
+            .or_else(|| name.strip_prefix("lpt"))
+            .is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'9'])),
     }
-    for n in 2..100 {
-        let suffixed = format!("{}_{}", base, n);
-        let path = feeds_dir.join(format!("{}.xml", suffixed));
-        if !path.exists() || current_slug == Some(suffixed.as_str()) {
-            return suffixed;
-        }
+}
+
+/// A stem from outside (an imported file, a stored draft) that is a plain file name
+/// on every system, else None: no path, no reserved character, no hidden file.
+fn portable_stem(stem: &str) -> Option<&str> {
+    let usable = !stem.is_empty()
+        && stem.len() <= 250
+        && !stem.starts_with('.')
+        && !stem.chars().any(|c| c.is_control() || r#"/\:*?"<>|"#.contains(c))
+        && !is_windows_device(stem);
+    usable.then_some(stem)
+}
+
+/// The stem for an imported feed's own file. The app reads only `<stem>.xml`, so an
+/// extension that says the same (`Feed.XML`, `feed.rss`) is replaced by it.
+fn imported_stem(file_name: &str) -> Option<&str> {
+    let stem = match file_name.rsplit_once('.') {
+        Some((stem, ext)) if ["xml", "rss"].contains(&ext.to_ascii_lowercase().as_str()) => stem,
+        _ => file_name,
+    };
+    portable_stem(stem)
+}
+
+/// An id from the frontend names a file in the feeds folder, so it is one name there,
+/// never a path out of it. Wider than portable_stem(): the user can put any file there.
+fn check_id(id: &str) -> Result<(), String> {
+    let mut parts = Path::new(id).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(name)), None) if name == id => Ok(()),
+        _ => Err(format!("Feed not found: {}", id)),
     }
-    Uuid::new_v4().to_string()
+}
+
+fn xml_name(stem: &str) -> String {
+    format!("{}.xml", stem)
+}
+
+/// The names in the feeds folder, spelled as they are on disk.
+fn names_in(feeds_dir: &Path) -> Result<Vec<String>, String> {
+    let entries = fs::read_dir(feeds_dir).map_err(|e| e.to_string())?;
+    entries
+        .map(|entry| Ok(entry.map_err(|e| e.to_string())?.file_name().to_string_lossy().to_string()))
+        .collect()
+}
+
+/// True when no file has this name on any system. macOS and Windows see
+/// `My_Album.xml` and `my_album.xml` as one file, so the listing decides about case
+/// and the disk about the rest (macOS: an accent as its own character or not).
+fn is_free(feeds_dir: &Path, names: &[String], stem: &str) -> bool {
+    let name = xml_name(stem);
+    let folded = name.to_lowercase();
+    !names.iter().any(|n| n.to_lowercase() == folded)
+        && fs::symlink_metadata(feeds_dir.join(name)).is_err()
+}
+
+/// True when `current` still names the file of the feed that is open. Exact case, and
+/// the same <podcast:guid> as when the app last read or wrote it: the user can delete
+/// that file and put another feed there under the same name.
+fn is_current_file(feeds_dir: &Path, names: &[String], current: &LocalFeedRef) -> bool {
+    let name = xml_name(&current.id);
+    names.contains(&name)
+        && fs::read_to_string(feeds_dir.join(name))
+            .is_ok_and(|xml| extract_xml_guid(&xml) == current.guid)
+}
+
+/// The stem for a feed that has no file yet: the first free one of its earlier name
+/// (its file is gone), the name it was imported under, and its title with a number.
+fn new_stem(
+    feeds_dir: &Path,
+    names: &[String],
+    earlier: Option<&str>,
+    file_name: Option<&str>,
+    title: &str,
+) -> String {
+    let own = [earlier.and_then(portable_stem), file_name.and_then(imported_stem)];
+    let from_title = title_stem(title);
+    own.into_iter()
+        .flatten()
+        .map(str::to_string)
+        .chain(std::iter::once(from_title.clone()))
+        .chain((2..1000).map(|n| format!("{}_{}", from_title, n)))
+        .find(|stem| is_free(feeds_dir, names, stem))
+        .unwrap_or_else(|| Uuid::new_v4().to_string())
+}
+
+/// Replace a file in one step. The text goes to a temp file in the same folder first,
+/// so a write that fails (a full disk) leaves the old file as it was.
+fn write_whole_file(path: &Path, text: &str) -> Result<(), String> {
+    let temp = path.with_file_name(format!(".{}.tmp", Uuid::new_v4()));
+    let written = fs::File::create(&temp)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&temp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written.map_err(|e| e.to_string())
 }
 
 /// Get file modification time as unix timestamp
@@ -281,42 +403,58 @@ fn file_mtime(path: &std::path::Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// Save a feed locally as a plain XML file with title-based filename
+/// Save a feed locally as a plain XML file. `current` is the file that the open feed
+/// already has, `file_name` the name that it was imported under.
 #[tauri::command]
 fn save_feed_local(
-    id: Option<String>,
+    current: Option<LocalFeedRef>,
+    file_name: Option<String>,
     title: String,
     feed_type: String,
     xml: String,
 ) -> Result<LocalFeed, String> {
-    let feeds_dir = get_data_dir()?;
+    save_feed_in(&get_data_dir()?, current, file_name, title, feed_type, xml)
+}
 
-    // If an old slug (filename) was provided, delete the old file if title changed
-    let old_slug = id.as_deref();
-    if let Some(slug) = old_slug {
-        // Clean up old .xml file
-        let old_xml = feeds_dir.join(format!("{}.xml", slug));
-        let _ = fs::remove_file(&old_xml);
-        // Clean up leftover .meta.json if present
-        let old_meta = feeds_dir.join(format!("{}.meta.json", slug));
-        let _ = fs::remove_file(&old_meta);
-        // Clean up legacy .json if present
-        let old_json = feeds_dir.join(format!("{}.json", slug));
-        let _ = fs::remove_file(&old_json);
+fn save_feed_in(
+    feeds_dir: &Path,
+    current: Option<LocalFeedRef>,
+    file_name: Option<String>,
+    title: String,
+    feed_type: String,
+    xml: String,
+) -> Result<LocalFeed, String> {
+    let names = names_in(feeds_dir)?;
+    // A feed of the old .json format gets an .xml file now, and a name that says what it is.
+    let legacy_id = current
+        .as_ref()
+        .and_then(|c| portable_stem(&c.id))
+        .filter(|id| names.contains(&format!("{}.json", id)));
+
+    let stem = match &current {
+        Some(c) if is_current_file(feeds_dir, &names, c) => c.id.clone(),
+        _ => {
+            let earlier = current.as_ref().map(|c| c.id.as_str()).filter(|_| legacy_id.is_none());
+            new_stem(feeds_dir, &names, earlier, file_name.as_deref(), &title)
+        }
+    };
+    let xml_path = feeds_dir.join(xml_name(&stem));
+    write_whole_file(&xml_path, &xml)?;
+
+    // Only now that the feed is safely on disk: what the old format left behind.
+    if let Some(id) = legacy_id {
+        let _ = fs::remove_file(feeds_dir.join(format!("{}.json", id)));
+        let _ = fs::remove_file(feeds_dir.join(format!("{}.meta.json", id)));
     }
-
-    let base_slug = sanitize_filename(&title);
-    let slug = unique_filename(&feeds_dir, &base_slug, old_slug);
-    let xml_path = feeds_dir.join(format!("{}.xml", slug));
-
-    fs::write(&xml_path, &xml).map_err(|e| e.to_string())?;
 
     let mtime = file_mtime(&xml_path);
 
     Ok(LocalFeed {
-        id: slug,
+        file_name: Some(xml_name(&stem)),
+        id: stem,
         title,
         feed_type,
+        guid: extract_xml_guid(&xml),
         xml,
         created_at: mtime,
         updated_at: mtime,
@@ -326,19 +464,25 @@ fn save_feed_local(
 /// Load a feed by slug (filename stem)
 #[tauri::command]
 fn load_feed_local(id: String) -> Result<LocalFeed, String> {
-    let feeds_dir = get_data_dir()?;
+    load_feed_in(&get_data_dir()?, id)
+}
+
+fn load_feed_in(feeds_dir: &Path, id: String) -> Result<LocalFeed, String> {
+    check_id(&id)?;
 
     // Try .xml file
-    let xml_path = feeds_dir.join(format!("{}.xml", id));
+    let xml_path = feeds_dir.join(xml_name(&id));
     if xml_path.exists() {
         let xml = fs::read_to_string(&xml_path).map_err(|e| e.to_string())?;
         let title = extract_xml_title(&xml).unwrap_or_else(|| id.clone());
         let feed_type = detect_feed_type(&xml);
         let mtime = file_mtime(&xml_path);
         return Ok(LocalFeed {
+            file_name: Some(xml_name(&id)),
             id,
             title,
             feed_type,
+            guid: extract_xml_guid(&xml),
             xml,
             created_at: mtime,
             updated_at: mtime,
@@ -350,7 +494,8 @@ fn load_feed_local(id: String) -> Result<LocalFeed, String> {
     if legacy_path.exists() {
         let content = fs::read_to_string(&legacy_path).map_err(|e| e.to_string())?;
         let feed: LocalFeed = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-        return Ok(feed);
+        // The file's own name, not the id in its text, which can say anything.
+        return Ok(LocalFeed { id, ..feed });
     }
 
     Err(format!("Feed not found: {}", id))
@@ -359,20 +504,21 @@ fn load_feed_local(id: String) -> Result<LocalFeed, String> {
 /// List all local feeds (scans .xml files in feeds directory)
 #[tauri::command]
 fn list_feeds_local() -> Result<Vec<FeedSummary>, String> {
-    let feeds_dir = get_data_dir()?;
+    list_feeds_in(&get_data_dir()?)
+}
 
+fn list_feeds_in(feeds_dir: &Path) -> Result<Vec<FeedSummary>, String> {
     let mut feeds = Vec::new();
     let mut seen_slugs = std::collections::HashSet::new();
 
     // Scan .xml files
-    let entries = fs::read_dir(&feeds_dir).map_err(|e| e.to_string())?;
+    let entries = fs::read_dir(feeds_dir).map_err(|e| e.to_string())?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
         let filename = path.file_name().unwrap_or_default().to_string_lossy().to_string();
 
-        if filename.ends_with(".xml") {
-            let slug = filename.trim_end_matches(".xml").to_string();
+        if let Some(slug) = filename.strip_suffix(".xml").map(str::to_string) {
             if let Ok(xml) = fs::read_to_string(&path) {
                 let title = extract_xml_title(&xml).unwrap_or_else(|| slug.clone());
                 let feed_type = detect_feed_type(&xml);
@@ -390,18 +536,19 @@ fn list_feeds_local() -> Result<Vec<FeedSummary>, String> {
     }
 
     // Legacy fallback: .json files
-    let entries = fs::read_dir(&feeds_dir).map_err(|e| e.to_string())?;
+    let entries = fs::read_dir(feeds_dir).map_err(|e| e.to_string())?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
         let filename = path.file_name().unwrap_or_default().to_string_lossy().to_string();
 
-        if filename.ends_with(".json") && !filename.ends_with(".meta.json") {
+        let Some(id) = filename.strip_suffix(".json").map(str::to_string) else { continue };
+        if !id.ends_with(".meta") {
             if let Ok(content) = fs::read_to_string(&path) {
                 if let Ok(feed) = serde_json::from_str::<LocalFeed>(&content) {
-                    if !seen_slugs.contains(&feed.id) {
+                    if !seen_slugs.contains(&id) {
                         feeds.push(FeedSummary {
-                            id: feed.id,
+                            id,
                             title: feed.title,
                             feed_type: feed.feed_type,
                             created_at: feed.created_at,
@@ -420,7 +567,11 @@ fn list_feeds_local() -> Result<Vec<FeedSummary>, String> {
 /// Delete a feed by slug
 #[tauri::command]
 fn delete_feed_local(id: String) -> Result<(), String> {
-    let feeds_dir = get_data_dir()?;
+    delete_feed_in(&get_data_dir()?, id)
+}
+
+fn delete_feed_in(feeds_dir: &Path, id: String) -> Result<(), String> {
+    check_id(&id)?;
     let xml_path = feeds_dir.join(format!("{}.xml", id));
     let legacy_path = feeds_dir.join(format!("{}.json", id));
     let meta_path = feeds_dir.join(format!("{}.meta.json", id));
@@ -1331,6 +1482,9 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+#[cfg(test)]
+mod local_feed_tests;
 
 #[cfg(test)]
 mod user_agent_tests {
