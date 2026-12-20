@@ -25,8 +25,9 @@ interface LocationFieldsProps {
 const LINK_BUTTON: CSSProperties = {
   background: 'none',
   border: 'none',
-  // 24 px high with the text, the WCAG 2.5.8 minimum for a control on its own line.
-  padding: '3px 0',
+  // 36 px high with the text: a finger-size target (WCAG 2.5.8 asks 24 px;
+  // the Desktop App's E2E test asks 36 px of the first buttons on the page).
+  padding: '8px 0',
   font: 'inherit',
   fontSize: '0.85rem',
   color: 'var(--text-secondary)',
@@ -99,7 +100,7 @@ export function LocationFields({ locations, onChange, language }: LocationFields
           />
         </div>
       ) : (
-        <button type="button" style={{ ...LINK_BUTTON, marginTop: '0.75rem' }} onClick={() => setShowSubject(true)}>
+        <button type="button" style={{ ...LINK_BUTTON, marginTop: '0.45rem' }} onClick={() => setShowSubject(true)}>
           + Add a place this music is about
         </button>
       )}
@@ -278,7 +279,7 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
       )}
 
       {onRemove && (
-        <button type="button" style={{ ...LINK_BUTTON, marginTop: '0.5rem' }} onClick={onRemove}>
+        <button type="button" style={{ ...LINK_BUTTON, marginTop: '0.2rem' }} onClick={onRemove}>
           Remove this place
         </button>
       )}
