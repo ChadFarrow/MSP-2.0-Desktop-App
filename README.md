@@ -134,7 +134,7 @@ Feeds are saved as plain XML files in your app data folder:
 | Linux | `~/.local/share/com.podtards.msp-studio/feeds/` |
 | Windows | `%APPDATA%\com.podtards.msp-studio\feeds\` |
 
-Files use human-readable names based on the feed title (e.g., `My_Album.xml`). You can also drop existing RSS XML files into this folder and they'll appear in the sidebar automatically.
+A new feed's file is named after its title in lower case (e.g., `my_album.xml`), and an imported feed keeps the name of its own file when no other local feed has it. The name stays the same when you change the title and save again, and the app never renames a file you already have. You can also drop existing RSS XML files into this folder and they'll appear in the sidebar automatically.
 
 ## Import Options
 
@@ -150,7 +150,7 @@ Files use human-readable names based on the feed title (e.g., `My_Album.xml`). Y
 ## Save Options
 
 - **Save to Computer** - Save feed as XML to your local feeds folder (appears in sidebar)
-- **Download XML** - Download the RSS feed as an XML file
+- **Download XML** - Download the RSS feed as an XML file. A feed imported from a file or a URL keeps that file's name, so you can upload it over the old one. So does a feed saved to your computer: its first name stays when you change the title
 - **Copy to Clipboard** - Copy the RSS XML to your clipboard
 - **Host on MSP** - Host your feed on MSP servers with a permanent URL
 - **Submit to Podcast Index** - Notify Podcast Index about your feed URL

@@ -198,14 +198,17 @@ import {
   loadFeedLocal, 
   listFeedsLocal, 
   deleteFeedLocal 
-} from './lib/local-storage';
+} from './utils/localFeedStorage';
 
 // Save a feed (returns the saved feed with ID)
-const saved = await saveFeedLocal('My Album', 'album', xmlContent);
+const saved = await saveFeedLocal({ title: 'My Album', feedType: 'album', xml: xmlContent, downloadName: 'my_album.xml' });
 console.log('Saved with ID:', saved.id);
 
-// Update an existing feed (pass the ID)
-await saveFeedLocal('My Album (Updated)', 'album', newXml, saved.id);
+// Save it again, into the same file
+await saveFeedLocal({
+  title: 'My Album (Updated)', feedType: 'album', xml: newXml,
+  localFile: saved.localFile, sourceFileName: saved.sourceFileName, downloadName: 'my_album.xml'
+});
 
 // List all feeds
 const feeds = await listFeedsLocal();

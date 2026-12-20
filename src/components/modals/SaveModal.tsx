@@ -23,7 +23,8 @@ import {
 } from '../../utils/hostedFeed';
 import { createOrClaimHostedFeed, type HostedOwner } from '../../utils/claimHostedFeed';
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
-import { saveFeedLocal, hasLocalStorage } from '../../utils/localFeedStorage';
+import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../utils/localFeedStorage';
+import { extractErrorMessage } from '../../utils/errorHandling';
 import { useNostr } from '../../store/nostrStore';
 import { ModalWrapper } from './ModalWrapper';
 import { apiFetch, isTauri } from '../../utils/api';
@@ -62,11 +63,11 @@ interface SaveModalProps {
   isDirty: boolean;
   isLoggedIn: boolean;
   onImport?: (xml: string) => void;
-  onLocalFeedSaved?: (id: string) => void;
-  currentLocalFeedId?: string;
+  /** `podcastGuid`: of the feed that was saved. Another one can be open by now. */
+  onLocalFeedSaved?: (saved: OpenedLocalFeed, podcastGuid: string) => void;
 }
 
-export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onLocalFeedSaved, currentLocalFeedId }: SaveModalProps) {
+export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onLocalFeedSaved }: SaveModalProps) {
   const { state: nostrState } = useNostr();
   const [mode, setMode] = useState<SaveMode>('local');
   const [destOpen, setDestOpen] = useState(false);
@@ -414,11 +415,24 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             try {
               const localXml = generateCurrentFeedXml();
               const localFeedType = isPublisherMode ? 'publisher' as const : isVideoMode ? 'video' as const : 'album' as const;
-              const localTitle = isPublisherMode && publisherFeed ? publisherFeed.title : album.title;
-              const saved = await saveFeedLocal(localTitle || 'Untitled', localFeedType, localXml, currentLocalFeedId || undefined);
-              onLocalFeedSaved?.(saved.id);
+              const { title, localFile, sourceFileName } = isPublisherMode && publisherFeed ? publisherFeed : album;
+              const author = isPublisherMode ? publisherFeed?.author : undefined;
+              onLocalFeedSaved?.(await saveFeedLocal({
+                title: title || '',
+                feedType: localFeedType,
+                xml: localXml,
+                localFile,
+                sourceFileName,
+                downloadName: title?.trim() || sourceFileName ? feedFileName(title, author, sourceFileName) : undefined
+              }), currentFeedGuid);
             } catch (e) {
               console.error('Failed to save to local feed storage:', e);
+              setMessage({
+                type: 'error',
+                // Tauri rejects with the text itself, not with an Error.
+                text: `Could not save to your computer: ${typeof e === 'string' ? e : extractErrorMessage(e, 'unknown error')}. No saved file was changed.`
+              });
+              break;
             }
           }
           showSuccessAndClose(isTauri() ? 'Saved to computer' : 'Saved to browser storage');
@@ -1503,7 +1517,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           )}
 
           {message && (
-            <div style={{
+            <div role={message.type === 'error' ? 'alert' : 'status'} style={{
               color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
               marginTop: '12px',
               fontSize: '0.875rem'
