@@ -189,7 +189,10 @@ feed address is final (your own domain, step 3).
 ## Update the feed later
 
 1. Change the album in MSP (import it with **Import > From URL** if you are on another computer).
-2. Download the XML again, rename it to the same name (`my-album.xml`), and upload it over the old one.
+2. Download the XML again and upload it over the old one. It must have the same name as the file in
+   the bucket (`my-album.xml`). If you imported the feed from its address or its file, MSP proposes
+   that name. If you did not, MSP makes a name from the title, so rename the file.
+   Rename it too if your browser added a number (`my-album (1).xml`).
 3. In MSP, use **Send Podping** so the apps fetch the new feed soon.
 
 Never change the feed's address or the track GUIDs after release: apps treat a new GUID as a new
