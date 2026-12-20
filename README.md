@@ -14,7 +14,7 @@ A web-based RSS feed editor for creating Podcasting 2.0 compatible music album f
 - Additional artwork via `<podcast:image>` — banners, canvas backgrounds, social cards at feed and track level, with dimensions auto-detected from the image
 - Track lyrics via `<podcast:transcript>` (SubRip, VTT, JSON and plain text)
 - Enclosure file sizes measured automatically (HEAD request, falling back to a duration-based estimate)
-- Track order kept in sync with pub dates — podcast apps sort newest-first, so track 1 carries the newest date. Imported feeds that are out of order get a one-click fix rather than a silent rewrite
+- Track order set by track number (`<podcast:season>` + `<podcast:episode>`), the way music apps order an album, so each track keeps its real release date and a new track is dated the day it is added. Video feeds keep track 1 on the newest date. Imported feeds that are out of order get a one-click fix rather than a silent rewrite
 - Import/export feeds as XML
 - Local storage persistence
 
@@ -134,7 +134,7 @@ src/
 │   ├── regenerateGuids.ts          # Fresh GUIDs for template imports
 │   ├── storage.ts                  # localStorage utilities
 │   ├── testData.ts                 # Dev-mode sample album generator
-│   ├── trackOrder.ts               # Track order ↔ pubDate sequencing
+│   ├── trackOrder.ts               # Track order: track numbers (music), pubDates (video)
 │   ├── urlValidation.ts            # Feed URL normalization + rules
 │   ├── valueValidation.ts          # Value block guardrails
 │   ├── verifyFeedUrl.ts            # Feed reachability pre-flight

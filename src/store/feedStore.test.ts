@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // feedStore builds its initial state at import time from localStorage. There's no vitest
 // config, so tests run in `node` where that global doesn't exist — stub it before the import
@@ -23,6 +23,7 @@ import type { FeedIssue } from '../utils/feedChecks';
 import { LINK_CHECK_LIMIT } from '../utils/linkCheck';
 import { trackGuidMatches } from '../utils/knownFeeds';
 import { freshTrackGuids } from '../utils/regenerateGuids';
+import { trackOrderIssue } from '../utils/trackOrder';
 
 const ALBUM_PUB_DATE = 'Sat, 01 Feb 2025 00:00:00 GMT';
 
@@ -48,15 +49,168 @@ const albumWith = (pubDates: string[]): Album => {
   return album;
 };
 
+// A video feed in the album slot (Load from Nostr does this): the order rules go by medium.
+const videoWith = (pubDates: string[]): Album => ({ ...albumWith(pubDates), medium: 'video' });
+
 const trackDates = (state: FeedState): string[] => state.album.tracks.map(t => t.pubDate);
 const trackTimes = (state: FeedState): number[] => state.album.tracks.map(t => Date.parse(t.pubDate));
 const descends = (times: number[]) => times.every((t, i) => i === 0 || t < times[i - 1]);
 
-describe('feedReducer ADD_TRACK', () => {
+describe('feedReducer track dates on a music album', () => {
+  // Chad, 2026-12-20: apps order an album by <podcast:season> and <podcast:episode>, so a
+  // music track's pubDate is its real release date.
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('gives an added track the current time', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T17:41:06Z'));
+    const state = feedReducer(
+      makeState(albumWith(['Thu, 21 May 2026 09:01:06 GMT', 'Wed, 11 Feb 2026 05:56:00 GMT'])),
+      { type: 'ADD_TRACK', payload: createEmptyTrack(3) }
+    );
+    expect(trackDates(state)).toEqual([
+      'Thu, 21 May 2026 09:01:06 GMT', 'Wed, 11 Feb 2026 05:56:00 GMT', 'Sun, 20 Dec 2026 17:41:06 GMT'
+    ]);
+    expect(trackOrderIssue(state.album.tracks, state.album.medium)).toBeNull();
+  });
+
+  it('keeps every date on a reorder', () => {
+    const album = albumWith([
+      'Sat, 01 Feb 2025 00:00:00 GMT',
+      'Sat, 01 Mar 2025 00:00:00 GMT',
+      'Sat, 01 Apr 2025 00:00:00 GMT'
+    ]);
+    const state = feedReducer(makeState(album), { type: 'REORDER_TRACKS', payload: { fromIndex: 2, toIndex: 0 } });
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 3', 'Track 1', 'Track 2']);
+    expect(trackDates(state)).toEqual([
+      'Sat, 01 Apr 2025 00:00:00 GMT', 'Sat, 01 Feb 2025 00:00:00 GMT', 'Sat, 01 Mar 2025 00:00:00 GMT'
+    ]);
+    expect(state.album.tracks.map(t => t.episode)).toEqual([1, 2, 3]);
+  });
+
+  it('sorts tracks whose numbers do not match the list, and leaves the dates alone', () => {
+    const album = albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
+    album.tracks.forEach((track, i) => { track.episode = [1, 3, 2][i]; });
+    expect(trackOrderIssue(album.tracks, album.medium)).toBe('numbers');
+
+    const state = feedReducer(makeState(album), { type: 'FIX_TRACK_ORDER' });
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 1', 'Track 3', 'Track 2']);
+    expect(state.album.tracks.map(t => t.episode)).toEqual([1, 2, 3]);
+    expect(trackDates(state)).toEqual([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
+    expect(state.isDirty).toBe(true);
+  });
+
+  it('flips a reversed import and keeps each track with its own date', () => {
+    const album = albumWith([
+      'Mon, 20 Jan 2025 00:00:00 GMT',
+      'Mon, 13 Jan 2025 00:00:00 GMT',
+      'Mon, 06 Jan 2025 00:00:00 GMT'
+    ]);
+    album.tracks.forEach((track, i) => { track.episode = album.tracks.length - i; });
+
+    const state = feedReducer(makeState(album), { type: 'FIX_TRACK_ORDER' });
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 3', 'Track 2', 'Track 1']);
+    expect(state.album.tracks.map(t => t.episode)).toEqual([1, 2, 3]);
+    expect(trackDates(state)).toEqual([
+      'Mon, 06 Jan 2025 00:00:00 GMT', 'Mon, 13 Jan 2025 00:00:00 GMT', 'Mon, 20 Jan 2025 00:00:00 GMT'
+    ]);
+  });
+});
+
+describe('feedReducer singles of a music album (tracks 2, 4 and 6 on different days)', () => {
+  // Chad, 2026-12-20: "you might release track two, track four, track six ... those dates
+  // would all be different if you release them over time". The artist sets each number.
+  afterEach(() => { vi.useRealTimers(); });
+
+  const release = (state: FeedState, day: string, number: number): FeedState => {
+    vi.setSystemTime(new Date(day));
+    const added = feedReducer(state, { type: 'ADD_TRACK', payload: { ...createEmptyTrack(1), title: `Track ${number}` } });
+    return feedReducer(added, {
+      type: 'SET_TRACK_NUMBER',
+      payload: { index: added.album.tracks.length - 1, episode: number }
+    });
+  };
+
+  it('gives each single its own date and keeps the order by track number', () => {
+    vi.useFakeTimers();
+    let state = makeState(albumWith([]));
+    state = release(state, '2026-10-01T12:00:00Z', 4);
+    state = release(state, '2026-11-01T12:00:00Z', 2);
+    state = release(state, '2026-12-01T12:00:00Z', 6);
+
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 2', 'Track 4', 'Track 6']);
+    expect(state.album.tracks.map(t => t.episode)).toEqual([2, 4, 6]);
+    expect(trackDates(state)).toEqual([
+      'Sun, 01 Nov 2026 12:00:00 GMT', 'Thu, 01 Oct 2026 12:00:00 GMT', 'Tue, 01 Dec 2026 12:00:00 GMT'
+    ]);
+    expect(trackOrderIssue(state.album.tracks, state.album.medium)).toBeNull();
+  });
+
+  it('proposes the next free number for a new track', () => {
+    vi.useFakeTimers();
+    let state = makeState(albumWith([]));
+    state = release(state, '2026-10-01T12:00:00Z', 2);
+    state = release(state, '2026-11-01T12:00:00Z', 6);
+    state = feedReducer(state, { type: 'ADD_TRACK', payload: createEmptyTrack(3) });
+    expect(state.album.tracks[2].trackNumber).toBe(7);
+    expect(state.album.tracks[2].episode).toBeUndefined();
+    expect(trackOrderIssue(state.album.tracks, state.album.medium)).toBeNull();
+  });
+
+  it('keeps 2, 4 and 6 through a reorder and the fix button', () => {
+    const album = albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
+    album.tracks.forEach((track, i) => { track.episode = [2, 4, 6][i]; track.trackNumber = [2, 4, 6][i]; });
+    const reordered = feedReducer(makeState(album), { type: 'REORDER_TRACKS', payload: { fromIndex: 2, toIndex: 0 } });
+    expect(reordered.album.tracks.map(t => t.title)).toEqual(['Track 3', 'Track 1', 'Track 2']);
+    expect(reordered.album.tracks.map(t => t.episode)).toEqual([2, 4, 6]);
+
+    const fixed = feedReducer(makeState(album), { type: 'FIX_TRACK_ORDER' });
+    expect(fixed.album.tracks.map(t => t.episode)).toEqual([2, 4, 6]);
+  });
+
+  it('sorts a track whose number is typed below the others, and parts a tie only on the fix', () => {
+    const album = albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
+    album.tracks.forEach((track, i) => { track.episode = [2, 4, 7][i]; });
+    const moved = feedReducer(makeState(album), { type: 'SET_TRACK_NUMBER', payload: { index: 2, episode: 3 } });
+    expect(moved.album.tracks.map(t => t.episode)).toEqual([2, 3, 4]);
+    expect(moved.album.tracks.map(t => t.title)).toEqual(['Track 1', 'Track 3', 'Track 2']);
+
+    const tie = feedReducer(makeState(album), { type: 'SET_TRACK_NUMBER', payload: { index: 2, episode: 4 } });
+    expect(tie.album.tracks.map(t => t.episode)).toEqual([2, 4, 4]);
+    expect(trackOrderIssue(tie.album.tracks, tie.album.medium)).toBe('numbers');
+    const fixed = feedReducer(tie, { type: 'FIX_TRACK_ORDER' });
+    expect(fixed.album.tracks.map(t => t.episode)).toEqual([2, 4, 5]);
+  });
+
+  it('leaves the list alone while the field is empty', () => {
+    const album = albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE]);
+    const state = feedReducer(makeState(album), { type: 'SET_TRACK_NUMBER', payload: { index: 0, episode: undefined } });
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 1', 'Track 2']);
+    expect(state.album.tracks[0].episode).toBeUndefined();
+  });
+});
+
+describe('feedReducer SET_TRACK_NUMBER on a video feed', () => {
+  it('moves the video to that position and lines the dates up, as before', () => {
+    const state = feedReducer(
+      makeState(videoWith([
+        'Sat, 01 Feb 2025 00:02:00 GMT',
+        'Sat, 01 Feb 2025 00:01:00 GMT',
+        'Sat, 01 Feb 2025 00:00:00 GMT'
+      ])),
+      { type: 'SET_TRACK_NUMBER', payload: { index: 2, episode: 1 } }
+    );
+    expect(state.album.tracks.map(t => t.title)).toEqual(['Track 3', 'Track 1', 'Track 2']);
+    expect(state.album.tracks.map(t => t.episode)).toEqual([1, 2, 3]);
+    expect(descends(trackTimes(state))).toBe(true);
+  });
+});
+
+describe('feedReducer ADD_TRACK on a video feed', () => {
   it('overrides the payload pubDate so added tracks descend', () => {
     // Editor.tsx dispatches a fully-built createEmptyTrack payload, whose pubDate is "now" —
     // the exact thing that made albums come out backwards. The reducer must win.
-    let state = makeState(albumWith([]));
+    let state = makeState(videoWith([]));
     for (let i = 0; i < 4; i++) {
       state = feedReducer(state, { type: 'ADD_TRACK', payload: createEmptyTrack(i + 1) });
     }
@@ -65,7 +219,7 @@ describe('feedReducer ADD_TRACK', () => {
   });
 
   it('starts the first track at the album pubDate', () => {
-    const state = feedReducer(makeState(albumWith([])), {
+    const state = feedReducer(makeState(videoWith([])), {
       type: 'ADD_TRACK',
       payload: createEmptyTrack(1)
     });
@@ -73,7 +227,7 @@ describe('feedReducer ADD_TRACK', () => {
   });
 
   it('appends below the existing tracks even when they carry real dates', () => {
-    const state = feedReducer(makeState(albumWith(['Mon, 20 Jan 2025 00:00:00 GMT'])), {
+    const state = feedReducer(makeState(videoWith(['Mon, 20 Jan 2025 00:00:00 GMT'])), {
       type: 'ADD_TRACK',
       payload: createEmptyTrack(2)
     });
@@ -81,10 +235,10 @@ describe('feedReducer ADD_TRACK', () => {
   });
 });
 
-describe('feedReducer REORDER_TRACKS', () => {
+describe('feedReducer REORDER_TRACKS on a video feed', () => {
   it('moves the dates with the tracks', () => {
     const state = feedReducer(
-      makeState(albumWith([
+      makeState(videoWith([
         'Sat, 01 Feb 2025 00:02:00 GMT',
         'Sat, 01 Feb 2025 00:01:00 GMT',
         'Sat, 01 Feb 2025 00:00:00 GMT'
@@ -97,7 +251,7 @@ describe('feedReducer REORDER_TRACKS', () => {
 
   it('still renumbers trackNumber and episode', () => {
     const state = feedReducer(
-      makeState(albumWith([
+      makeState(videoWith([
         'Sat, 01 Feb 2025 00:02:00 GMT',
         'Sat, 01 Feb 2025 00:01:00 GMT',
         'Sat, 01 Feb 2025 00:00:00 GMT'
@@ -109,11 +263,11 @@ describe('feedReducer REORDER_TRACKS', () => {
   });
 });
 
-describe('feedReducer FIX_TRACK_ORDER', () => {
+describe('feedReducer FIX_TRACK_ORDER on a video feed', () => {
   it('repairs an album whose tracks carry ascending creation timestamps', () => {
     // Exactly what issue #94 reported: built in MSP before this fix.
     const state = feedReducer(
-      makeState(albumWith([
+      makeState(videoWith([
         'Sat, 01 Feb 2025 00:00:00 GMT',
         'Sat, 01 Feb 2025 00:01:00 GMT',
         'Sat, 01 Feb 2025 00:02:00 GMT'
@@ -129,7 +283,7 @@ describe('feedReducer FIX_TRACK_ORDER', () => {
   });
 
   it('flips an imported newest-first feed and then fixes its dates', () => {
-    const album = albumWith([
+    const album = videoWith([
       'Mon, 20 Jan 2025 00:00:00 GMT',
       'Mon, 13 Jan 2025 00:00:00 GMT',
       'Mon, 06 Jan 2025 00:00:00 GMT'
@@ -145,14 +299,14 @@ describe('feedReducer FIX_TRACK_ORDER', () => {
 
   it('spreads an import whose tracks all share one date', () => {
     const state = feedReducer(
-      makeState(albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE])),
+      makeState(videoWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE, ALBUM_PUB_DATE])),
       { type: 'FIX_TRACK_ORDER' }
     );
     expect(descends(trackTimes(state))).toBe(true);
   });
 
   it('leaves an already-correct album alone', () => {
-    const album = albumWith([
+    const album = videoWith([
       'Sat, 01 Feb 2025 00:02:00 GMT',
       'Sat, 01 Feb 2025 00:01:00 GMT',
       'Sat, 01 Feb 2025 00:00:00 GMT'
@@ -164,7 +318,7 @@ describe('feedReducer FIX_TRACK_ORDER', () => {
 
   it('marks the feed dirty so the fix gets saved', () => {
     const state = feedReducer(
-      makeState(albumWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE])),
+      makeState(videoWith([ALBUM_PUB_DATE, ALBUM_PUB_DATE])),
       { type: 'FIX_TRACK_ORDER' }
     );
     expect(state.isDirty).toBe(true);

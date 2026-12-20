@@ -271,7 +271,7 @@ export function Editor() {
 
   // Feeds built or imported before pub dates were kept in sync with list order can still be
   // out of order; offer a one-click repair rather than rewriting an import behind their back.
-  const orderIssue = useMemo(() => trackOrderIssue(album.tracks), [album.tracks]);
+  const orderIssue = useMemo(() => trackOrderIssue(album.tracks, album.medium), [album.tracks, album.medium]);
 
   // Tracks that still have the GUID of a track in another feed. Always empty for a
   // feed that was opened and kept its own GUID.
@@ -906,14 +906,16 @@ export function Editor() {
                 <span>
                   {orderIssue === 'reversed'
                     ? `These ${isVideo ? 'videos' : 'tracks'} look like they're in reverse order — ${isVideo ? 'video' : 'track'} 1 is at the bottom.`
-                    : `Pub dates don't match this order, so apps may play these ${isVideo ? 'videos' : 'tracks'} out of order.`}
+                    : orderIssue === 'numbers'
+                      ? "Track numbers don't match this order, so apps may play these tracks out of order."
+                      : `Pub dates don't match this order, so apps may play these ${isVideo ? 'videos' : 'tracks'} out of order.`}
                 </span>
                 <button
                   className="btn btn-warning"
                   onClick={() => dispatch({ type: 'FIX_TRACK_ORDER' })}
                   style={{ fontSize: '0.875rem', padding: '4px 12px', whiteSpace: 'nowrap' }}
                 >
-                  {orderIssue === 'reversed' ? 'Reverse order' : 'Fix pub dates'}
+                  {orderIssue === 'reversed' ? 'Reverse order' : orderIssue === 'numbers' ? 'Fix track numbers' : 'Fix pub dates'}
                 </button>
               </div>
             )}
@@ -1099,14 +1101,14 @@ export function Editor() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">Pub Date<InfoIcon text={FIELD_INFO.trackPubDate} /></label>
+                      <label className="form-label">Pub Date<InfoIcon text={isVideo ? FIELD_INFO.videoPubDate : FIELD_INFO.trackPubDate} /></label>
                       <PubDateInput
                         value={track.pubDate}
                         onChange={pubDate => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { pubDate } } })}
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={FIELD_INFO.trackEpisode} /></label>
+                      <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode} /></label>
                       <input
                         type="number"
                         className="form-input"
@@ -1114,18 +1116,9 @@ export function Editor() {
                         min="1"
                         value={track.episode ?? ''}
                         onChange={e => {
-                          const newEpisode = e.target.value ? parseInt(e.target.value) : undefined;
-                          dispatch({
-                            type: 'UPDATE_TRACK',
-                            payload: { index, track: { episode: newEpisode } }
-                          });
-                          // Also reorder to match episode number
-                          if (newEpisode !== undefined) {
-                            const newIndex = newEpisode - 1;
-                            if (newIndex >= 0 && newIndex < album.tracks.length && newIndex !== index) {
-                              dispatch({ type: 'REORDER_TRACKS', payload: { fromIndex: index, toIndex: newIndex } });
-                            }
-                          }
+                          // The reducer moves the track to its place: by number for music, by position for video.
+                          const episode = e.target.value ? parseInt(e.target.value) : undefined;
+                          dispatch({ type: 'SET_TRACK_NUMBER', payload: { index, episode: Number.isFinite(episode) ? episode : undefined } });
                         }}
                       />
                     </div>

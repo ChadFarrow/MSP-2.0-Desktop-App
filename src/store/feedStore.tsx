@@ -5,7 +5,7 @@ import type { Album, Track, Person, PersonRole, ValueRecipient, Funding, Publish
 import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
 import { albumStorage, videoStorage, publisherStorage, feedTypeStorage, knownFeedsStorage } from '../utils/storage';
 import { rememberOpenedFeed, rememberReplacedFeed, type KnownFeed } from '../utils/knownFeeds';
-import { nextTrackPubDate, resequenceTrackDates, trackOrderIssue } from '../utils/trackOrder';
+import { newTrackPubDate, nextTrackNumber, ordersByTrackNumber, renumberTracks, resequenceTrackDates, sortByTrackNumber, trackOrderIssue } from '../utils/trackOrder';
 import { catalogRole, withRole } from '../utils/publisherRole';
 import { bindSourceFindings, type FeedIssue, type FeedSnapshot } from '../utils/feedChecks';
 import { collectLinkTargets, runLinkCheck, LINK_CHECK_LIMIT, type LinkResult, type LinkTarget } from '../utils/linkCheck';
@@ -52,6 +52,7 @@ export type FeedAction =
   | { type: 'REMOVE_TRACK'; payload: number }
   | { type: 'REORDER_TRACKS'; payload: { fromIndex: number; toIndex: number } }
   | { type: 'FIX_TRACK_ORDER' }
+  | { type: 'SET_TRACK_NUMBER'; payload: { index: number; episode: number | undefined } }
   | { type: 'ADD_TRACK_PERSON'; payload: { trackIndex: number; person?: Person } }
   | { type: 'UPDATE_TRACK_PERSON'; payload: { trackIndex: number; personIndex: number; person: Person } }
   | { type: 'REMOVE_TRACK_PERSON'; payload: { trackIndex: number; personIndex: number } }
@@ -368,15 +369,19 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       });
 
     case 'ADD_TRACK': {
-      const newTrack = action.payload || createEmptyTrack(activeAlbum.tracks.length + 1);
-      // Stamp the date here rather than in createEmptyTrack: a track created "now" is *newer*
-      // than the ones above it, and newest-first consumers then play the album backwards.
-      // Overriding the payload keeps every dispatch site correct, not just the reducer default.
+      const payload = action.payload || createEmptyTrack(activeAlbum.tracks.length + 1);
+      // Music: the next free number, so an album of singles (2, 4, 6) gets 7, not 4.
+      const newTrack = ordersByTrackNumber(activeAlbum.medium) && payload.episode === undefined
+        ? { ...payload, trackNumber: nextTrackNumber(activeAlbum.tracks) }
+        : payload;
+      // Stamp the date here, overriding the payload, so every dispatch site agrees. Music: the
+      // current time, the track's release; apps order by track number. Video: older than the
+      // oldest video, because apps play a video feed newest-first.
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: [
           ...activeAlbum.tracks,
-          { ...newTrack, pubDate: nextTrackPubDate(activeAlbum.tracks, activeAlbum.pubDate) }
+          { ...newTrack, pubDate: newTrackPubDate(activeAlbum.medium, activeAlbum.tracks, activeAlbum.pubDate) }
         ]
       });
     }
@@ -459,8 +464,12 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const tracks = [...activeAlbum.tracks];
       const [removed] = tracks.splice(action.payload.fromIndex, 1);
       tracks.splice(action.payload.toIndex, 0, removed);
+      // Music: the album's own numbers follow the new order, and each track keeps its release
+      // date. Video: dates have to follow the new order or the reorder is invisible to apps.
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        return updateActiveFeed(state, { ...activeAlbum, tracks: renumberTracks(tracks) });
+      }
       const renumbered = tracks.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
-      // Dates have to follow the new order or the reorder is invisible to podcast apps.
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
@@ -468,12 +477,45 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
     }
 
     case 'FIX_TRACK_ORDER': {
-      // An imported newest-first feed needs flipping; everything else just needs its dates
-      // lined up with the order already on screen.
-      const tracks = trackOrderIssue(activeAlbum.tracks) === 'reversed'
+      // Music: the track numbers are the order, so sort by them (a reversed import flips) and
+      // part any tie. Video: flip a reversed import, then line the dates up with the list.
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        return updateActiveFeed(state, {
+          ...activeAlbum,
+          tracks: renumberTracks(sortByTrackNumber(activeAlbum.tracks))
+        });
+      }
+      const tracks = trackOrderIssue(activeAlbum.tracks, activeAlbum.medium) === 'reversed'
         ? [...activeAlbum.tracks].reverse()
         : activeAlbum.tracks;
       const renumbered = tracks.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
+      return updateActiveFeed(state, {
+        ...activeAlbum,
+        tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
+      });
+    }
+
+    case 'SET_TRACK_NUMBER': {
+      // The Track # field, on every keystroke.
+      const { index, episode } = action.payload;
+      const tracks = activeAlbum.tracks.map((t, i) => (i === index ? { ...t, episode } : t));
+      if (ordersByTrackNumber(activeAlbum.medium)) {
+        // Music: the artist names the track's number (Chad, 2026-12-20: "you might release
+        // track two, track four, track six"); the list moves the track to its place and no
+        // other number or date changes.
+        if (episode === undefined) return updateActiveFeed(state, { ...activeAlbum, tracks });
+        const numbered = tracks.map((t, i) => (i === index ? { ...t, trackNumber: episode } : t));
+        return updateActiveFeed(state, { ...activeAlbum, tracks: sortByTrackNumber(numbered) });
+      }
+      // Video: the number is the position; move the video there and line the dates up.
+      const toIndex = episode === undefined ? -1 : episode - 1;
+      if (toIndex < 0 || toIndex >= tracks.length || toIndex === index) {
+        return updateActiveFeed(state, { ...activeAlbum, tracks });
+      }
+      const moved = [...tracks];
+      const [removed] = moved.splice(index, 1);
+      moved.splice(toIndex, 0, removed);
+      const renumbered = moved.map((t, i) => ({ ...t, trackNumber: i + 1, episode: i + 1 }));
       return updateActiveFeed(state, {
         ...activeAlbum,
         tracks: resequenceTrackDates(renumbered, activeAlbum.pubDate)
