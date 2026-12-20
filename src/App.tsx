@@ -216,9 +216,11 @@ function AppContent() {
         // Only the feed GUID is renewed for templates — remoteItems reference real
         // external feeds and must keep their feedGuids. A template is a new feed, so
         // it must not inherit the source feed's URL, self link, verification tags or
-        // listing either (it starts Listed, as regenerateAlbumGuids does).
+        // listing either (it starts Listed, as regenerateAlbumGuids does), nor
+        // its places (<podcast:location>), which say where its artist is based.
         if (regenerateGuids) {
           publisherFeed.podcastGuid = crypto.randomUUID();
+          publisherFeed.locations = [];
           delete publisherFeed.sourceUrl;
           publisherFeed.unknownChannelElements = withoutIdentityPassthrough(publisherFeed.unknownChannelElements);
           Object.assign(publisherFeed, listingFlags('listed'));

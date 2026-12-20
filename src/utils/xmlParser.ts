@@ -1,6 +1,6 @@
 // MSP 2.0 - XML Parser for importing Demu RSS Feeds
 import { XMLParser } from 'fast-xml-parser';
-import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
+import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
 import { createEmptyTrack, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
 import { fromParties, samePublisher } from './publisherParties';
 import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison';
@@ -64,7 +64,10 @@ const KNOWN_CHANNEL_KEYS = new Set([
   // 'podcast:txt' is deliberately absent. Listing it made every txt tag vanish on
   // import (verification tokens included) when only the npub one is modelled;
   // parseRssFeed consumes that one entry and the rest round-trip as unknown.
-  'podcast:image'
+  'podcast:image',
+  // Channel-level locations are modelled (parseLocations). Item-level ones are
+  // not, and KNOWN_ITEM_KEYS leaves the key out so they round-trip.
+  'podcast:location'
 ]);
 
 // Album and video feeds don't model channel-level remoteItems (a podroll), so
@@ -352,6 +355,44 @@ function parsePodcastImages(parent: unknown): PodcastImage[] {
       return image;
     })
     .filter(img => img.href);
+}
+
+// Parse every channel-level <podcast:location>. The spec allows several (a
+// creator and a subject, say). Attribute values are kept verbatim, an unknown
+// rel included; an empty attribute is dropped. A tag with no text is kept with
+// text '' so the Feed check can say the generator leaves it out.
+function parseLocations(parent: unknown): PodcastLocation[] {
+  if (!parent || typeof parent !== 'object') return [];
+  const raw = (parent as Record<string, unknown>)['podcast:location'];
+  if (raw === undefined || raw === null) return [];
+  const arr = Array.isArray(raw) ? raw : [raw];
+  return arr.map((node): PodcastLocation => {
+    const location: PodcastLocation = { text: getText(node).trim() };
+    for (const attr of ['rel', 'geo', 'osm', 'country'] as const) {
+      const value = getAttr(node, attr).trim();
+      if (value) location[attr] = value;
+    }
+    return location;
+  });
+}
+
+/**
+ * A draft saved before MSP modelled channel <podcast:location> holds those tags
+ * in its passthrough. Move them into `locations`, or a location typed in the
+ * editor is written beside them and the feed carries the tag twice. Safe on
+ * every load: a second run changes nothing. Does not mutate the input.
+ */
+export function migrateStoredLocations<T extends Pick<BaseChannelData, 'locations' | 'unknownChannelElements'>>(feed: T): T {
+  const passthrough = feed.unknownChannelElements;
+  if (!passthrough || typeof passthrough !== 'object' || !('podcast:location' in passthrough)) return feed;
+  const moved = parseLocations(passthrough);
+  const rest = { ...passthrough };
+  delete rest['podcast:location'];
+  return {
+    ...feed,
+    locations: [...(Array.isArray(feed.locations) ? feed.locations : []), ...moved],
+    unknownChannelElements: Object.keys(rest).length > 0 ? rest : undefined,
+  };
 }
 
 // Capture unknown elements from a parsed XML object
@@ -820,6 +861,7 @@ function parseCommonChannelElements(channel: Record<string, unknown>): Omit<Base
     imageLink,
     imageDescription,
     podcastImages: parsePodcastImages(channel),
+    locations: parseLocations(channel),
     managingEditor,
     webMaster,
     persons,

@@ -58,6 +58,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `VITE_CANONICAL_URL` (build-time, client) and `CANONICAL_URL` (server) — canonical origin, default `https://musicsideproject.com`.
 - `PODPING_ENDPOINT_URL`, `PODPING_BEARER_TOKEN` — MSP's hivepinger service; podping is skipped when unset. `PODPING_HIVE_ACCOUNT`, `PODPING_HIVE_RPC_URL` — used only by `/api/podping-verify`.
 - `RESEND_API_KEY`, `MSP_EMAIL_FROM`, `MSP_SESSION_SECRET`, `MSP_EMAIL_HASH_KEY`, `MSP_MAGIC_LINK_TTL_MIN` — email magic-link sign-in; it no-ops when unconfigured. Rotating `MSP_SESSION_SECRET` ends all sessions; rotating `MSP_EMAIL_HASH_KEY` breaks email→feed ownership.
+- `PLACE_SEARCH_URL` — optional; replaces OpenStreetMap Nominatim's search URL behind `/api/place-search` (the Location field's Find), so the service can change without a code change.
 - `HELIPAD_WEBHOOK_TOKEN`, `MSP_BOT_INGEST_TOKEN`, `MSP_BOOST_NAMESPACE`, `CRON_SECRET`, `MSP_LISTENER_HASH_KEY` — boost capture and the chart; see `docs/claude/boosts-and-charts.md`.
 
 ## Deployment

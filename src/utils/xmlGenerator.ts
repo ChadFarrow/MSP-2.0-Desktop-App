@@ -1,9 +1,10 @@
 // MSP 2.0 - XML Generator for Demu RSS Feeds
-import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, AlternateEnclosure } from '../types/feed';
+import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure } from '../types/feed';
 import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
 import { formatRFC822Date } from './dateUtils';
 import { publisherParties } from './publisherParties';
 import { MSP_GENERATOR } from './feedFormat';
+import { locationList } from './location';
 
 // Characters XML 1.0 forbids even when escaped: C0 controls other than tab,
 // LF and CR, U+FFFE/U+FFFF, and lone surrogates. One of them makes the whole
@@ -495,6 +496,13 @@ const generateCommonChannelElements = (data: BaseChannelData, medium: string, le
     if (tag) lines.push(`${indent(level)}${tag}`);
   });
 
+  // Locations — a tag without a place name is left out (the spec says the
+  // node value cannot be blank; the Feed check reports it).
+  locationList(data.locations).forEach(loc => {
+    const tag = generateLocationXml(loc);
+    if (tag) lines.push(`${indent(level)}${tag}`);
+  });
+
   // Medium
   lines.push(`${indent(level)}<podcast:medium>${escapeXml(medium)}</podcast:medium>`);
 
@@ -555,6 +563,17 @@ const applyOp3Prefix = (url: string, podcastGuid?: string): string => {
 };
 
 // Generate a single <podcast:image> element (without indentation). Returns null when href is empty.
+const generateLocationXml = (loc: PodcastLocation): string | null => {
+  const text = loc.text.trim();
+  if (!text) return null;
+  const attrs = (['rel', 'geo', 'osm', 'country'] as const)
+    .map(attr => [attr, typeof loc[attr] === 'string' ? loc[attr]!.trim() : ''] as const)
+    .filter(([, value]) => value)
+    .map(([attr, value]) => ` ${attr}="${escapeXml(value)}"`)
+    .join('');
+  return `<podcast:location${attrs}>${escapeXml(text)}</podcast:location>`;
+};
+
 const generatePodcastImageXml = (image: PodcastImage): string | null => {
   if (!image.href) return null;
   const attrs = [`href="${escapeXml(image.href)}"`];
