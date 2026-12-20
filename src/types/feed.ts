@@ -154,6 +154,18 @@ export interface PodcastImage {
   type?: string;         // MIME, e.g. "image/jpeg"
 }
 
+// Podcasting 2.0 <podcast:location> (channel level). A feed may carry several:
+// typically one rel="creator" (where the music was made) and/or one
+// rel="subject" (what it is about). Rules and the place lookup live in
+// utils/location.ts.
+export interface PodcastLocation {
+  text: string;          // required node value, display name, max 128 chars
+  rel?: string;          // "creator" | "subject"; absent means subject (spec default). Kept verbatim.
+  geo?: string;          // RFC 5870 geo URI, e.g. "geo:30.2672,-97.7431"
+  osm?: string;          // OSM type initial + id, e.g. "R113314"
+  country?: string;      // ISO 3166-1 alpha-2, e.g. "US"
+}
+
 // Suggested purpose tokens (open list per the spec). Single source of truth for the UI dropdown.
 export const PODCAST_IMAGE_PURPOSES: { value: string; label: string; description: string }[] = [
   { value: 'artwork', label: 'Artwork', description: 'Alternate square (1:1) cover' },
@@ -223,6 +235,8 @@ export interface BaseChannelData {
   value: ValueBlock;
   funding: Funding[];
   podcastImages?: PodcastImage[];
+  // Optional so feeds saved before this existed still load.
+  locations?: PodcastLocation[];
   unknownChannelElements?: Record<string, unknown>;
 }
 
@@ -326,6 +340,9 @@ export interface Album {
   bannerArtUrl: string;
   podcastImages?: PodcastImage[];
 
+  // Where the artist is from / the album was made (<podcast:location>)
+  locations?: PodcastLocation[];
+
   // Contact
   managingEditor: string;
   webMaster: string;
@@ -396,6 +413,9 @@ export interface PublisherFeed {
   imageLink: string;
   imageDescription: string;
   podcastImages?: PodcastImage[];
+
+  // Where the artist or label is based (<podcast:location>)
+  locations?: PodcastLocation[];
 
   // Contact
   managingEditor: string;
@@ -568,6 +588,7 @@ export const createEmptyAlbum = (): Album => ({
   imageDescription: '',
   bannerArtUrl: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],
@@ -611,6 +632,7 @@ export const createEmptyVideoAlbum = (): Album => ({
   imageDescription: '',
   bannerArtUrl: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],
@@ -699,6 +721,7 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   imageLink: '',
   imageDescription: '',
   podcastImages: [],
+  locations: [],
   managingEditor: '',
   webMaster: '',
   persons: [],

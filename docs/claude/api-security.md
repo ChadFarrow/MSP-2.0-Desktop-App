@@ -66,7 +66,7 @@ Six guards replaced the old allowlist; dropping any one reopens an SSRF read pri
 
 ## Rate limits (`_utils/rateLimiter.ts`)
 
-One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
+One shared `Map`: always prefix the key, or two endpoints share a bucket and one trips on the other's traffic. Per hour unless noted: `pisearch:` 300, `pisubmit:` 30, `pubnotify:` 60, `podping:` 10, `podping-verify:` 60, `verify-feed-url:` 30, `proxy-feed:` 60, `media-size:` 120, `place-search:` 30 per 10 min, `feed-guard:` 60, `boost-ingest:` 600, `boost-chart:` 120, `magiclink:ip:` and `magiclink:email:` 5 per 15 min.
 
 - Per warm lambda, not global. They stop casual abuse, not attackers; real limits need shared state.
 - No limit: `/api/hosted` and `/api/hosted/{id}` (all verbs), `/api/auth/verify`, `/api/account/feeds`, `/api/feed/{npub}/{guid}` (3 relay sockets), `/api/boosts/coverage`, `/api/admin/*`, `/api/op3check`.
@@ -76,7 +76,7 @@ One shared `Map`: always prefix the key, or two endpoints share a bucket and one
 - `applyCors(req, res, { methods, headers?, public? })`: restricted mode echoes an `ALLOWED_ORIGINS` entry (MSP hosts, Tauri webviews, local Vite); `public: true` sends `*`. Call it before the method check so errors carry the header, or browsers report "Failed to fetch".
 - Byte-identical to the Desktop App fork's copy (the sync keeps the fork's version of a differing file). Change both together.
 - Public: every endpoint the WordPress plugin calls from artists' own domains (`pisearch`, `pisubmit`, `pubnotify`, `podping`, `podping-verify`, `verify-feed-url`, `hosted/index`, `hosted/[feedId]`, `account/feeds`, `auth/magic-link`, `auth/verify`; pinned by `api/cors-public.test.ts`). Safe only because auth is request headers, never cookies; an endpoint that reads a cookie must leave the list. The file's "read-only endpoints only" comment is out of date.
-- Never public: `proxy-feed` and the admin and boost endpoints.
+- Never public: `proxy-feed`, `place-search` (it spends MSP's share of OpenStreetMap's search) and the admin and boost endpoints.
 
 ## Feed URL validation
 

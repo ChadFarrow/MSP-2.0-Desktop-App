@@ -17,6 +17,7 @@ import { trackOrderIssue } from './trackOrder';
 import { editsAlternateVersions, isVideoType, NON_WEB_SOURCE_RE } from './alternateEnclosure';
 import { getPlatformHost } from './publisherControl';
 import { describeGuidMatch, trackGuidMatches, type KnownFeed } from './knownFeeds';
+import { locationList, locationProblems } from './location';
 import { collectLinkTargets, summarizeLinks, type LinkResult, type LinkSummary, type LinkTarget } from './linkCheck';
 
 export type IssueLevel = 'must' | 'should' | 'outdated';
@@ -55,6 +56,7 @@ export type IssueCode =
   | 'channel-link-missing'
   | 'track-order'
   | 'publisher-item-platform'
+  | 'location-invalid'
   // Should fix — link check
   | 'link-broken'
   | 'artwork-not-square'
@@ -127,6 +129,19 @@ export function isUuidGuid(guid: string): boolean {
 }
 
 const blank = (value: string | undefined): boolean => !value?.trim();
+
+// One item per problem, named by the place name (locations have no stable id,
+// and the fields sit in the Info section).
+function locationIssues(locations: unknown): FeedIssue[] {
+  return locationList(locations).flatMap(loc =>
+    locationProblems(loc).map((problem): FeedIssue => ({
+      code: 'location-invalid',
+      level: 'should',
+      area: 'feed',
+      message: `Location${loc.text.trim() ? ` "${loc.text.trim().slice(0, 40)}"` : ''}: ${problem}`,
+    }))
+  );
+}
 
 function isPublisherSnapshot(feed: FeedSnapshot): feed is FeedSnapshot & { publisherFeed: PublisherFeed } {
   return feed.feedType === 'publisher' && !!feed.publisherFeed;
@@ -252,6 +267,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
     if (blank(publisher.link)) {
       should('channel-link-missing', 'feed', 'Website is empty. RSS 2.0 requires a channel <link>, so validators report the feed as invalid without one.');
     }
+    issues.push(...locationIssues(publisher.locations));
     issues.push(...urlIssues(publisher.imageUrl, 'Publisher artwork URL', 'artwork'));
     // One item for all of them: RemoteItem has no stable id, so per-album items
     // couldn't follow a reorder. Each row in Catalog Feeds carries the detail.
@@ -275,6 +291,7 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
   if (blank(album.link)) {
     should('channel-link-missing', 'feed', 'Website is empty. RSS 2.0 requires a channel <link>, so validators report the feed as invalid without one.');
   }
+  issues.push(...locationIssues(album.locations));
   issues.push(...urlIssues(album.imageUrl, 'Album art URL', 'artwork'));
 
   const firstWithGuid = new Map<string, number>();

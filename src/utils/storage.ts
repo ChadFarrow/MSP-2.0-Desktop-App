@@ -1,7 +1,7 @@
 // Centralized localStorage utilities for MSP 2.0
 import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, Track } from '../types/feed';
 import { migratePersonGroup } from '../types/feed';
-import { migrateStoredAlternateEnclosures } from './xmlParser';
+import { migrateStoredAlternateEnclosures, migrateStoredLocations } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
 
@@ -99,7 +99,7 @@ function migrateAlbum(album: Album & { persons?: unknown; tracks?: Array<{ perso
       return migrateStoredAlternateEnclosures(track as Track, album.op3);
     })
     : [];
-  return album as Album;
+  return migrateStoredLocations(album as Album);
 }
 
 /**
@@ -177,8 +177,9 @@ export const videoStorage = {
 export const publisherStorage = {
   load: (): PublisherFeed | null => {
     const feed = getDraft<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA);
-    if (feed) feed.persons = migratePersons(feed.persons);
-    return feed;
+    if (!feed) return null;
+    feed.persons = migratePersons(feed.persons);
+    return migrateStoredLocations(feed);
   },
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),
   clear: (): boolean => removeItem(STORAGE_KEYS.PUBLISHER_DATA)

@@ -38,7 +38,7 @@ export function PublisherEditor() {
     <div className="main-content">
       <div className="editor-panel">
         <FeedCheckPanel />
-        <PublisherInfoSection publisherFeed={publisherFeed} dispatch={dispatch} />
+        <PublisherInfoSection publisherFeed={publisherFeed} dispatch={dispatch} feedInstance={publisherFeedInstance} />
         <PublisherArtworkSection publisherFeed={publisherFeed} dispatch={dispatch} />
         <CatalogFeedsSection publisherFeed={publisherFeed} dispatch={dispatch} linkBack={linkBack} />
         <PublisherValueSection publisherFeed={publisherFeed} dispatch={dispatch} />
