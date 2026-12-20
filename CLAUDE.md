@@ -244,7 +244,11 @@ Every HTTP request from Rust takes its client from `http_client(&app)` in `main.
 ### Local Feed Storage (Desktop-only)
 Feeds are stored as plain XML files in the app data directory (`com.podtards.msp-studio/feeds/`). No metadata sidecars — title and feed type are extracted directly from XML content, timestamps come from file modification time.
 
-- **Filenames**: Human-readable, sanitized from feed title (e.g., `My_Album.xml`), deduplicated with `_2`, `_3` suffixes
+- **Filenames**: the first name stays. A save goes back to the file that the feed is in, whatever its title is now; a file that the user already has is never renamed. Only a feed with no file gets a name: the one it was imported under (`sourceFileName`) when it is free, else its title in lower case (`my_album.xml`, letters that are not Latin stay), with `_2`, `_3`. "Free" ignores case, because macOS and Windows see `My_Album.xml` and `my_album.xml` as one file
+- **Which file a feed is in** is `localFile` (`{ id, guid }`) on the feed object itself, beside `sourceFileName` (typed from `localFeedStorage.ts`, so that `types/feed.ts` stays the web repo's file): each feed type has its own, it survives a restart with the draft, and New, an import or a new publisher GUID drops it. Never keep it beside the store: until December 2026 one `currentLocalFeedId` in `App.tsx` outlived New and an import, and the next save took another feed's file. Rust writes over `<id>.xml` only while it still holds that `<podcast:guid>`
+- **A write never loses the old file**: `write_whole_file()` writes a temp file in the same folder and renames it over the old one, and nothing is deleted before that. The Save modal shows the error of a failed save
+- **Download name**: `loadFeedLocal()` gives the feed its `sourceFileName` again: the local file's name, or the name in `msp2-local-feed-names` (localStorage) where the local file had to take another one (two albums whose files are both `feed.xml`). So Save to Computer fixes the download name of every feed, also one made in the app, where web follows the title until the end: the user may have uploaded that download already. A feed saved with no title (`untitled.xml`) has no name to keep
+- **Tests**: `src-tauri/src/local_feed_tests.rs` (names and writes, in a temp folder; CI runs no Rust, `checks.sh` does), `App.localFiles.test.tsx` (import, save, reopen, download), `localFeedStorage.test.ts`
 - **Feed type detection**: Checks `<podcast:medium>` element content (not `medium=` attributes on other elements)
 - **Drop-in import**: Any `.xml` file placed in the feeds folder is automatically detected and listed
 - **Rust commands**: `save_feed_local`, `load_feed_local`, `list_feeds_local`, `delete_feed_local`
@@ -255,9 +259,9 @@ Feeds are stored as plain XML files in the app data directory (`com.podtards.msp
 
 - Toggle button in header (hidden on screens < 768px)
 - Refreshes feed list on open and when `sidebarRefreshKey` increments (after saves)
-- Loading a feed from sidebar checks `isDirty` state and prompts before switching
-- Active feed highlighted via `currentLocalFeedId` (the filename slug)
-- **Delete**: Two-click pattern (× → Confirm?) with `deleteFeedLocal()`. Deleting the active feed clears `currentLocalFeedId` via `onDeleteFeed` callback
+- Loading a feed from sidebar checks `isDirty` state and prompts before switching. `SET_*` also switches the feed type; never call `handleSwitchFeedType()` after it, whose stale state put an empty video or publisher feed over the one just opened
+- Active feed highlighted via `activeLocalFile(state)` (the filename slug)
+- **Delete**: Two-click pattern (× → Confirm?) with `deleteFeedLocal()`. `FORGET_LOCAL_FILE` then drops the file from the open feed that had it
 
 ### State Management
 Uses React Context + useReducer pattern (not Redux). Four separate stores:
@@ -284,6 +288,8 @@ Actions are dispatched via reducer pattern. The `FeedAction` union type in `feed
 - Adding an album from "Browse My MSP Feeds" wrote `${window.location.origin}/api/hosted/<id>.xml` into the catalog (`CatalogFeedsSection.tsx`) — here the Tauri webview's origin, so the stored `feedUrl` was not a working address. It now uses `buildHostedUrl()`, the same hunk as MSP-2.0#164; the file is forked, so that fix could not have arrived by sync.
 
 **Listing (block/delist) is a port (MSP-2.0#150).** Sync #103 kept this fork's `Editor.tsx`, `SaveModal.tsx`, `App.tsx` and `api/hosted/index.ts`, while `ListingSelect.tsx`, `utils/listing.ts`, the parser/generator and `PublisherInfoSection.tsx` merged — so publisher feeds had the Listing control and albums and videos did not. The port mounts `ListingSelect` in `Editor.tsx` (between Language and Explicit, as upstream) and carries the hidden-feed handling into this fork's own Podcast Index box in `SaveModal.tsx`: for a feed with `itunesBlock`, a non-draft hosted save shows one notice instead of "submitted … add manually". That matters on an **update**: the server still returns the id the feed had while it was listed, and adding it by hand would undo the choice. Tests: `Editor.listing.test.tsx`, `SaveModal.listing.test.tsx`. Not ported: web's PI polling effects and nsite branch (this modal has neither), `App.tsx`'s template change (no template import here), and `register: !hasItunesBlock(xml)` on create in `api/hosted/index.ts` (the fork's API is not deployed; the app calls the web repo's).
+
+**The imported file name is a port (MSP-2.0#223).** A proposed download name comes from `src/utils/downloadName.ts`: from a title it is lower case, and a feed imported from a file or URL keeps that file's exact name (`sourceFileName`), because its owner uploads the download over the old file. The field stays in this app: never in the XML, a hosted feed or a Nostr event. Sync #136 kept this fork's `App.tsx` and `feedStore.tsx`, so every caller read the name and nothing set it. `handleImport` sets it now, and hands over to `openFeed`, which the sidebar uses too. Not ported: the `RENEW_GUIDS` hunk, because this fork's store has no `RENEW_GUIDS` and nothing here mounts `TrackGuidField` or `NewFeedGuidModal` (MSP-2.0#200). Port both together.
 
 **Other silent drops from that sync (#77, MSP-2.0#155–#157), not yet ported:**
 - `App.tsx` still `alert()`s a failed import. Upstream throws `describeImportError(xml, err)` (`feedInspect.ts`, present here) so the Import modal shows a readable message inline and keeps the pasted XML.

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { Album, Track, Person, PersonRole, ValueRecipient, Funding, PublisherFeed, RemoteItem, FeedType } from '../types/feed';
 import { createEmptyAlbum, createEmptyTrack, createEmptyPerson, createEmptyPersonRole, createEmptyRecipient, createEmptyFunding, createEmptyPublisherFeed, createEmptyRemoteItem, createEmptyVideoAlbum, createSupportRecipients, isCommunitySupport, hasUserRecipients, fillPersonalSplitDefault, rebalancePersonalForSupport } from '../types/feed';
 import { albumStorage, videoStorage, publisherStorage, feedTypeStorage } from '../utils/storage';
+import type { LocalFileRef } from '../utils/localFeedStorage';
 import { saveToDesktop, loadFromDesktop, DESKTOP_KEYS } from '../utils/desktopStorage';
 import { isTauri } from '../utils/api';
 import { hydrateHostedCredentials } from '../utils/hostedFeed';
@@ -58,6 +59,10 @@ export type FeedAction =
   | { type: 'ADD_TRACK_RECIPIENT'; payload: { trackIndex: number; recipient?: ValueRecipient } }
   | { type: 'UPDATE_TRACK_RECIPIENT'; payload: { trackIndex: number; recipientIndex: number; recipient: ValueRecipient } }
   | { type: 'REMOVE_TRACK_RECIPIENT'; payload: { trackIndex: number; recipientIndex: number } }
+  // The feed on screen was saved to this file in the local feeds folder (desktop).
+  | { type: 'SET_LOCAL_FILE'; payload: { localFile: LocalFileRef; sourceFileName?: string } }
+  // That file was deleted: its feed, if it is open, has none any more.
+  | { type: 'FORGET_LOCAL_FILE'; payload: string }
   | { type: 'RESET' }
   // Publisher feed actions
   | { type: 'SET_FEED_TYPE'; payload: FeedType }
@@ -144,6 +149,17 @@ function getActiveAlbum(state: FeedState): Album {
     return state.videoFeed;
   }
   return state.album;
+}
+
+// Where the feed on screen is in the state.
+function activeSlot(state: FeedState): 'album' | 'videoFeed' | 'publisherFeed' {
+  if (state.feedType === 'publisher') return 'publisherFeed';
+  return state.feedType === 'video' && state.videoFeed ? 'videoFeed' : 'album';
+}
+
+/** The local file of the feed on screen, if it has one. */
+export function activeLocalFile(state: FeedState): LocalFileRef | undefined {
+  return state[activeSlot(state)]?.localFile;
 }
 
 // Helper to update the correct feed based on feedType
@@ -617,6 +633,22 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       return updateActiveFeed(state, { ...activeAlbum, tracks });
     }
 
+    case 'SET_LOCAL_FILE': {
+      // Not an edit: the feed itself is the same, so isDirty stays as it is.
+      const slot = activeSlot(state);
+      const feed = state[slot];
+      return feed ? { ...state, [slot]: { ...feed, ...action.payload } } : state;
+    }
+
+    case 'FORGET_LOCAL_FILE': {
+      let next = state;
+      for (const slot of ['album', 'videoFeed', 'publisherFeed'] as const) {
+        const feed = next[slot];
+        if (feed?.localFile?.id === action.payload) next = { ...next, [slot]: { ...feed, localFile: undefined } };
+      }
+      return next;
+    }
+
     case 'RESET':
       return { ...initialState, feedCheck: emptyFeedCheck(state.feedCheck.runSeq) };
 
@@ -648,7 +680,13 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       if (!state.publisherFeed) return state;
       return {
         ...state,
-        publisherFeed: { ...state.publisherFeed, ...action.payload },
+        publisherFeed: {
+          ...state.publisherFeed,
+          ...action.payload,
+          // PublisherInfoSection drops the imported name when a new GUID makes another
+          // feed out of this one. That feed must not replace the local file either.
+          ...('sourceFileName' in action.payload && !action.payload.sourceFileName ? { localFile: undefined } : {})
+        },
         isDirty: true
       };
 

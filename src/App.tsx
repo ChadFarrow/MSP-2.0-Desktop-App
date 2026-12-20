@@ -1,6 +1,6 @@
 // MSP 2.0 - Music Side Project Studio
 import { useState, useEffect, useRef } from 'react';
-import { FeedProvider, useFeed } from './store/feedStore.tsx';
+import { FeedProvider, useFeed, activeLocalFile } from './store/feedStore.tsx';
 import type { FeedType } from './store/feedStore.tsx';
 import { NostrProvider, useNostr } from './store/nostrStore.tsx';
 import { ThemeProvider, useTheme } from './store/themeStore.tsx';
@@ -9,6 +9,7 @@ import { parseRssFeed, isPublisherFeed, isVideoFeed, parsePublisherRssFeed } fro
 import { createEmptyAlbum, createEmptyPublisherFeed, createEmptyVideoAlbum } from './types/feed';
 import { pendingHostedStorage } from './utils/storage';
 import { generateTestAlbum } from './utils/testData';
+import { fileNameOfFile, fileNameOfUrl } from './utils/downloadName';
 import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
 import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
@@ -28,7 +29,7 @@ import type { UpdateInfo } from './utils/updater';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { openUrl } from './utils/openUrl';
-import type { Album, Track } from './types/feed';
+import type { Album, PublisherFeed, Track } from './types/feed';
 import {
   tryAutoUnlockStoredKey,
   checkStoredKey,
@@ -37,7 +38,7 @@ import {
 } from './utils/tauriNostr';
 import { FeedSidebar } from './components/FeedSidebar';
 import { BetaBanner } from './components/BetaBanner';
-import { hasLocalStorage } from './utils/localFeedStorage';
+import { hasLocalStorage, type OpenedLocalFeed } from './utils/localFeedStorage';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
 // assets/msp-logo.png, which is a 1024x1024 PNG weighing ~1.8 MB — the same file
 // public/ already serves as the favicon, so importing it shipped a second
@@ -69,7 +70,6 @@ function AppContent() {
 
   // Sidebar state (desktop only)
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [currentLocalFeedId, setCurrentLocalFeedId] = useState<string | undefined>(undefined);
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const isDesktop = hasLocalStorage();
 
@@ -150,7 +150,10 @@ function AppContent() {
     for (let i = 0; i < LINK_CHECK_CONCURRENCY; i++) void worker();
   };
 
-  const handleImport = (xml: string, sourceUrl?: string) => {
+  // Put a feed from outside on screen. `origin` is what it remembers about where it
+  // came from: the URL, the name of its file, its file in the local feeds folder.
+  const openFeed = (xml: string, origin: Pick<PublisherFeed, 'sourceUrl' | 'sourceFileName' | 'localFile'>) => {
+    const { sourceUrl, sourceFileName, localFile } = origin;
     try {
       // Check if this is a publisher feed
       if (isPublisherFeed(xml)) {
@@ -159,20 +162,21 @@ function AppContent() {
         if (sourceUrl) {
           publisherFeed.sourceUrl = sourceUrl;
         }
+        Object.assign(publisherFeed, { sourceFileName, localFile });
         dispatch({ type: 'SET_PUBLISHER_FEED', payload: publisherFeed });
         return;
       }
 
       // Check if this is a video feed
       if (isVideoFeed(xml)) {
-        const videoFeed = parseRssFeed(xml);
+        const videoFeed = Object.assign(parseRssFeed(xml), { sourceFileName, localFile });
         dispatch({ type: 'SET_VIDEO_FEED', payload: videoFeed });
         measureOpenedSizes(videoFeed.tracks);
         return;
       }
 
       // Parse as regular album feed
-      const album = parseRssFeed(xml);
+      const album = Object.assign(parseRssFeed(xml), { sourceFileName, localFile });
 
       // Warn if not a music feed
       if (album.medium !== 'music') {
@@ -191,6 +195,13 @@ function AppContent() {
     } catch (err) {
       alert('Failed to parse feed: ' + (err instanceof Error ? err.message : 'Unknown error'));
     }
+  };
+
+  // The name that the feed's own file has on its server is proposed again for a
+  // download. Pasted XML and an MSP-hosted feed have none.
+  const handleImport = (xml: string, sourceUrl?: string, fileName?: string) => {
+    const sourceFileName = fileName ? fileNameOfFile(fileName) : sourceUrl ? fileNameOfUrl(sourceUrl) : undefined;
+    openFeed(xml, { sourceUrl, sourceFileName });
   };
 
   const handleLoadAlbum = (album: Album) => {
@@ -231,17 +242,15 @@ function AppContent() {
     }
   };
 
-  const handleSidebarLoadFeed = (xml: string, id: string, feedType: 'album' | 'video' | 'publisher') => {
+  const handleSidebarLoadFeed = ({ xml, sourceFileName, localFile }: OpenedLocalFeed) => {
     if (state.isDirty) {
       const proceed = confirm('You have unsaved changes. Load this feed anyway?');
       if (!proceed) return;
     }
-    handleImport(xml);
-    setCurrentLocalFeedId(id);
-    // Switch to correct feed type if needed
-    if (feedType !== state.feedType) {
-      handleSwitchFeedType(feedType);
-    }
+    // This also switches to the type of the feed. handleSwitchFeedType() must not run
+    // here: it still sees the state before, and puts an empty video or publisher feed
+    // over the one just opened.
+    openFeed(xml, { sourceFileName, localFile });
   };
 
   return (
@@ -410,8 +419,8 @@ function AppContent() {
             <FeedSidebar
               isOpen={sidebarOpen}
               onLoadFeed={handleSidebarLoadFeed}
-              onDeleteFeed={() => setCurrentLocalFeedId(undefined)}
-              currentFeedId={currentLocalFeedId}
+              onDeleteFeed={(id) => dispatch({ type: 'FORGET_LOCAL_FILE', payload: id })}
+              currentFeedId={activeLocalFile(state)?.id}
               refreshKey={sidebarRefreshKey}
             />
           )}
@@ -481,9 +490,8 @@ function AppContent() {
           isDirty={state.isDirty}
           isLoggedIn={nostrState.isLoggedIn}
           onImport={handleImport}
-          currentLocalFeedId={currentLocalFeedId}
-          onLocalFeedSaved={(id) => {
-            setCurrentLocalFeedId(id);
+          onLocalFeedSaved={({ localFile, sourceFileName }) => {
+            dispatch({ type: 'SET_LOCAL_FILE', payload: { localFile, sourceFileName } });
             setSidebarRefreshKey(k => k + 1);
           }}
         />
