@@ -1,11 +1,16 @@
 // Track ordering helpers.
 //
-// RSS consumers overwhelmingly sort <item> elements newest-first, so an album only plays in
-// the right order if track 1 carries the *newest* pubDate. Nothing else in the feed pipeline
-// staggers or sorts item dates — the generator emits album.tracks verbatim — so these helpers
-// are the single place that keeps "position in the editor list" and "pubDate" agreeing.
+// Music: apps order an album by <podcast:season>, then <podcast:episode> (the track number),
+// not by date (Chad, 2026-12-20: "we just stick to season and episode"). So a music track's
+// pubDate is its real release date: a new track gets the current time, and a reorder changes
+// only the numbers. Boost Me Bitch and Podverse sort a music album this way.
+//
+// Video: apps sort <item>s newest-first by date, so video 1 must carry the *newest* pubDate.
+// The generator emits the list verbatim, so these helpers keep "position in the editor list"
+// and "pubDate" agreeing for a video feed.
 
 import type { Track } from '../types/feed';
+import { isVideoMedium } from '../types/feed';
 import { formatRFC822Date } from './dateUtils';
 
 // Gap between consecutive tracks when we have to invent dates.
@@ -16,6 +21,61 @@ const parseTime = (value: string | undefined): number | null => {
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : null;
 };
+
+/**
+ * True when apps order this feed's items by track number (season, then <podcast:episode>),
+ * so a reorder changes the numbers and leaves every date alone.
+ */
+export function ordersByTrackNumber(medium: string): boolean {
+  return !isVideoMedium(medium);
+}
+
+/** The number the generator writes as <podcast:episode> (`xmlGenerator.ts`). */
+const writtenNumber = (track: Track): number => {
+  const number = track.episode ?? track.trackNumber;
+  return Number.isFinite(number) ? number : 0;
+};
+
+/** Music: the number for a new track at the end, one more than the highest number in use. */
+export function nextTrackNumber(tracks: Track[]): number {
+  return tracks.reduce((max, track) => Math.max(max, writtenNumber(track)), 0) + 1;
+}
+
+/**
+ * Music: the list in track-number order. Stable, so tracks with one number keep their order
+ * (`trackOrderIssue` then reports the tie).
+ */
+export function sortByTrackNumber(tracks: Track[]): Track[] {
+  return tracks
+    .map((track, i) => ({ track, i }))
+    .sort((a, b) => writtenNumber(a.track) - writtenNumber(b.track) || a.i - b.i)
+    .map(({ track }) => track);
+}
+
+/**
+ * Music: number the list top to bottom with its own numbers, sorted ascending and handed out
+ * by index, so an album released as singles (tracks 2, 4 and 6) keeps 2, 4 and 6 through a
+ * reorder. A tie becomes one more than the number above it. Dates are not touched.
+ */
+export function renumberTracks(tracks: Track[]): Track[] {
+  const numbers = tracks.map(writtenNumber).sort((a, b) => a - b);
+  let previous = 0;
+  return tracks.map((track, i) => {
+    const number = Math.max(numbers[i], previous + 1);
+    previous = number;
+    return track.episode === number && track.trackNumber === number
+      ? track
+      : { ...track, trackNumber: number, episode: number };
+  });
+}
+
+/**
+ * pubDate for a new item at the end of the list. Music: the current time, the track's
+ * release. Video: one step older than the current oldest video (`nextTrackPubDate`).
+ */
+export function newTrackPubDate(medium: string, tracks: Track[], albumPubDate: string, now = new Date()): string {
+  return ordersByTrackNumber(medium) ? formatRFC822Date(now) : nextTrackPubDate(tracks, albumPubDate);
+}
 
 /**
  * pubDate for a track appended to the end of the list: one step older than the current
@@ -64,15 +124,19 @@ export function resequenceTrackDates(tracks: Track[], albumPubDate: string): Tra
   });
 }
 
+export type TrackOrderIssue = 'reversed' | 'numbers' | 'dates';
+
 /**
  * Detect a track list whose order won't survive the trip through a podcast app.
  *
  * 'reversed' — every track carries an episode number and they descend down the list, i.e. an
  *              imported newest-first feed where track 1 sits at the bottom.
- * 'dates'    — pubDates don't descend strictly. Includes the all-identical case an import
- *              with no <pubDate> produces, since a tie leaves the order up to the app.
+ * 'numbers'  — music only: the numbers written as <podcast:episode> don't ascend strictly
+ *              down the list, so apps that order by track number play another order.
+ * 'dates'    — video only: pubDates don't descend strictly. Includes the all-identical case
+ *              an import with no <pubDate> produces, since a tie leaves the order up to the app.
  */
-export function trackOrderIssue(tracks: Track[]): 'reversed' | 'dates' | null {
+export function trackOrderIssue(tracks: Track[], medium: string): TrackOrderIssue | null {
   if (tracks.length < 2) return null;
 
   const episodes: (number | undefined)[] = tracks.map(t => t.episode);
@@ -83,6 +147,11 @@ export function trackOrderIssue(tracks: Track[]): 'reversed' | 'dates' | null {
     return episode !== undefined && previous !== undefined && episode < previous;
   });
   if (allNumbered && episodesDescend) return 'reversed';
+
+  if (ordersByTrackNumber(medium)) {
+    const ascends = tracks.every((track, i) => i === 0 || writtenNumber(track) > writtenNumber(tracks[i - 1]));
+    return ascends ? null : 'numbers';
+  }
 
   const times = tracks.map(t => parseTime(t.pubDate));
   const descends = times.every((time, i) => {

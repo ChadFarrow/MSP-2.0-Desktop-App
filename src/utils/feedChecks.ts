@@ -357,9 +357,11 @@ export function getShouldFixIssues(feed: FeedSnapshot): FeedIssue[] {
     }
   });
 
-  const order = trackOrderIssue(album.tracks);
+  const order = trackOrderIssue(album.tracks, album.medium);
   if (order === 'reversed') {
     should('track-order', 'tracks', `The ${itemWord}s look like they are in reverse order. Use "Reverse order" at the top of the ${isVideo ? 'Videos' : 'Tracks'} section.`);
+  } else if (order === 'numbers') {
+    should('track-order', 'tracks', `Track numbers don't match the track order, so apps may play them out of order. Use "Fix track numbers" at the top of the Tracks section.`);
   } else if (order === 'dates') {
     should('track-order', 'tracks', `Pub dates don't match the ${itemWord} order, so apps may play them out of order. Use "Fix pub dates" at the top of the ${isVideo ? 'Videos' : 'Tracks'} section.`);
   }
