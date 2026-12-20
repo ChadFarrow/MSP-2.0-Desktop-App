@@ -1,4 +1,5 @@
 // Hosted feed API utilities
+import { toFileNamePart } from './downloadName';
 import { hostedFeedStorage, type HostedFeedInfo } from './storage';
 import { createAdminAuthHeader } from './adminAuth';
 import { hasSigner } from './nostrSigner';
@@ -205,11 +206,7 @@ export function downloadHostedFeedBackup(
   const url = URL.createObjectURL(blob);
 
   // Generate filename: sanitize album title
-  const titleSlug = albumTitle
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 30) || 'untitled';
+  const titleSlug = toFileNamePart(albumTitle, { maxLength: 30, fallback: 'untitled' });
   const feedIdPrefix = feedId.slice(0, 8);
   const filename = `msp-feed-backup-${titleSlug}-${feedIdPrefix}.json`;
 

@@ -3,6 +3,7 @@ import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
 import { fetchFeedFromUrl, parseRssFeed } from '../../../utils/xmlParser';
 import { generateRssFeed, downloadXml } from '../../../utils/xmlGenerator';
+import { toFileNamePart } from '../../../utils/downloadName';
 import { getHostedFeedInfo, buildHostedUrl } from '../../../utils/hostedFeed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../utils/verifyFeedUrl';
@@ -204,11 +205,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
       // Generate new XML with publisher reference
       const newXml = generateRssFeed(album);
 
-      const safeTitle = (item.title || item.feedGuid || 'feed')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 50);
+      const safeTitle = toFileNamePart(item.title || item.feedGuid);
       downloadXml(newXml, `${safeTitle}-with-publisher.xml`);
     } catch (err) {
       alert(`Failed to download feed: ${err instanceof Error ? err.message : 'Unknown error'}`);
@@ -254,11 +251,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         // Generate new XML with publisher reference
         const newXml = generateRssFeed(album);
 
-        const safeTitle = (item.title || item.feedGuid || 'feed')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '')
-          .slice(0, 50);
+        const safeTitle = toFileNamePart(item.title || item.feedGuid);
         downloadXml(newXml, `${safeTitle}-with-publisher.xml`);
         // Small delay between downloads
         await new Promise(resolve => setTimeout(resolve, 500));
