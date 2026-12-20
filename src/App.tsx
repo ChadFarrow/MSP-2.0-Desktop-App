@@ -490,8 +490,8 @@ function AppContent() {
           isDirty={state.isDirty}
           isLoggedIn={nostrState.isLoggedIn}
           onImport={handleImport}
-          onLocalFeedSaved={({ localFile, sourceFileName }) => {
-            dispatch({ type: 'SET_LOCAL_FILE', payload: { localFile, sourceFileName } });
+          onLocalFeedSaved={({ feed_type, localFile, sourceFileName }, podcastGuid) => {
+            dispatch({ type: 'SET_LOCAL_FILE', payload: { feedType: feed_type, podcastGuid, localFile, sourceFileName } });
             setSidebarRefreshKey(k => k + 1);
           }}
         />

@@ -59,8 +59,9 @@ export type FeedAction =
   | { type: 'ADD_TRACK_RECIPIENT'; payload: { trackIndex: number; recipient?: ValueRecipient } }
   | { type: 'UPDATE_TRACK_RECIPIENT'; payload: { trackIndex: number; recipientIndex: number; recipient: ValueRecipient } }
   | { type: 'REMOVE_TRACK_RECIPIENT'; payload: { trackIndex: number; recipientIndex: number } }
-  // The feed on screen was saved to this file in the local feeds folder (desktop).
-  | { type: 'SET_LOCAL_FILE'; payload: { localFile: LocalFileRef; sourceFileName?: string } }
+  // This feed was saved to this file in the local feeds folder (desktop). The save ends
+  // later, so the action names its feed: the user can have opened another one since.
+  | { type: 'SET_LOCAL_FILE'; payload: { feedType: FeedType; podcastGuid: string; localFile: LocalFileRef; sourceFileName?: string } }
   // That file was deleted: its feed, if it is open, has none any more.
   | { type: 'FORGET_LOCAL_FILE'; payload: string }
   | { type: 'RESET' }
@@ -151,15 +152,15 @@ function getActiveAlbum(state: FeedState): Album {
   return state.album;
 }
 
-// Where the feed on screen is in the state.
-function activeSlot(state: FeedState): 'album' | 'videoFeed' | 'publisherFeed' {
-  if (state.feedType === 'publisher') return 'publisherFeed';
-  return state.feedType === 'video' && state.videoFeed ? 'videoFeed' : 'album';
+// Where the feed of a type is in the state: by default the one on screen.
+function feedSlot(state: FeedState, feedType = state.feedType): 'album' | 'videoFeed' | 'publisherFeed' {
+  if (feedType === 'publisher') return 'publisherFeed';
+  return feedType === 'video' && state.videoFeed ? 'videoFeed' : 'album';
 }
 
 /** The local file of the feed on screen, if it has one. */
 export function activeLocalFile(state: FeedState): LocalFileRef | undefined {
-  return state[activeSlot(state)]?.localFile;
+  return state[feedSlot(state)]?.localFile;
 }
 
 // Helper to update the correct feed based on feedType
@@ -635,9 +636,10 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
 
     case 'SET_LOCAL_FILE': {
       // Not an edit: the feed itself is the same, so isDirty stays as it is.
-      const slot = activeSlot(state);
+      const { feedType, podcastGuid, ...file } = action.payload;
+      const slot = feedSlot(state, feedType);
       const feed = state[slot];
-      return feed ? { ...state, [slot]: { ...feed, ...action.payload } } : state;
+      return feed?.podcastGuid === podcastGuid ? { ...state, [slot]: { ...feed, ...file } } : state;
     }
 
     case 'FORGET_LOCAL_FILE': {

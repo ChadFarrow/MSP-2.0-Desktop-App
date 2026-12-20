@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
 use uuid::Uuid;
@@ -315,6 +315,16 @@ fn imported_stem(file_name: &str) -> Option<&str> {
     portable_stem(stem)
 }
 
+/// An id from the frontend names a file in the feeds folder, so it is one name there,
+/// never a path out of it. Wider than portable_stem(): the user can put any file there.
+fn check_id(id: &str) -> Result<(), String> {
+    let mut parts = Path::new(id).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(name)), None) if name == id => Ok(()),
+        _ => Err(format!("Feed not found: {}", id)),
+    }
+}
+
 fn xml_name(stem: &str) -> String {
     format!("{}.xml", stem)
 }
@@ -458,6 +468,8 @@ fn load_feed_local(id: String) -> Result<LocalFeed, String> {
 }
 
 fn load_feed_in(feeds_dir: &Path, id: String) -> Result<LocalFeed, String> {
+    check_id(&id)?;
+
     // Try .xml file
     let xml_path = feeds_dir.join(xml_name(&id));
     if xml_path.exists() {
@@ -482,7 +494,8 @@ fn load_feed_in(feeds_dir: &Path, id: String) -> Result<LocalFeed, String> {
     if legacy_path.exists() {
         let content = fs::read_to_string(&legacy_path).map_err(|e| e.to_string())?;
         let feed: LocalFeed = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-        return Ok(feed);
+        // The file's own name, not the id in its text, which can say anything.
+        return Ok(LocalFeed { id, ..feed });
     }
 
     Err(format!("Feed not found: {}", id))
@@ -529,12 +542,13 @@ fn list_feeds_in(feeds_dir: &Path) -> Result<Vec<FeedSummary>, String> {
         let path = entry.path();
         let filename = path.file_name().unwrap_or_default().to_string_lossy().to_string();
 
-        if filename.ends_with(".json") && !filename.ends_with(".meta.json") {
+        let Some(id) = filename.strip_suffix(".json").map(str::to_string) else { continue };
+        if !id.ends_with(".meta") {
             if let Ok(content) = fs::read_to_string(&path) {
                 if let Ok(feed) = serde_json::from_str::<LocalFeed>(&content) {
-                    if !seen_slugs.contains(&feed.id) {
+                    if !seen_slugs.contains(&id) {
                         feeds.push(FeedSummary {
-                            id: feed.id,
+                            id,
                             title: feed.title,
                             feed_type: feed.feed_type,
                             created_at: feed.created_at,
@@ -553,7 +567,11 @@ fn list_feeds_in(feeds_dir: &Path) -> Result<Vec<FeedSummary>, String> {
 /// Delete a feed by slug
 #[tauri::command]
 fn delete_feed_local(id: String) -> Result<(), String> {
-    let feeds_dir = get_data_dir()?;
+    delete_feed_in(&get_data_dir()?, id)
+}
+
+fn delete_feed_in(feeds_dir: &Path, id: String) -> Result<(), String> {
+    check_id(&id)?;
     let xml_path = feeds_dir.join(format!("{}.xml", id));
     let legacy_path = feeds_dir.join(format!("{}.json", id));
     let meta_path = feeds_dir.join(format!("{}.meta.json", id));

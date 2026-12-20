@@ -63,7 +63,8 @@ interface SaveModalProps {
   isDirty: boolean;
   isLoggedIn: boolean;
   onImport?: (xml: string) => void;
-  onLocalFeedSaved?: (saved: OpenedLocalFeed) => void;
+  /** `podcastGuid`: of the feed that was saved. Another one can be open by now. */
+  onLocalFeedSaved?: (saved: OpenedLocalFeed, podcastGuid: string) => void;
 }
 
 export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', isDirty, isLoggedIn, onImport, onLocalFeedSaved }: SaveModalProps) {
@@ -423,7 +424,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 localFile,
                 sourceFileName,
                 downloadName: title?.trim() || sourceFileName ? feedFileName(title, author, sourceFileName) : undefined
-              }));
+              }), currentFeedGuid);
             } catch (e) {
               console.error('Failed to save to local feed storage:', e);
               setMessage({
@@ -1516,7 +1517,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           )}
 
           {message && (
-            <div style={{
+            <div role={message.type === 'error' ? 'alert' : 'status'} style={{
               color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
               marginTop: '12px',
               fontSize: '0.875rem'

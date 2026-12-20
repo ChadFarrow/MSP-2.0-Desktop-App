@@ -243,6 +243,42 @@ fn a_path_from_outside_never_leaves_the_folder() {
     assert_eq!(dir.read("outside.xml"), outside);
 }
 
+#[test]
+fn an_id_never_leads_out_of_the_folder() {
+    let dir = FeedsDir::new();
+    let feeds = FeedsDir(dir.0.join("feeds"));
+    fs::create_dir(&feeds.0).unwrap();
+    dir.put("keystore.json", "keys");
+    dir.put("outside.xml", &feed("Outside", "a"));
+    let absolute = dir.0.join("outside").to_string_lossy().to_string();
+    for id in ["../keystore", "../outside", "x/../../outside", "", ".", "..", &absolute] {
+        assert!(load_feed_in(&feeds.0, id.to_string()).is_err(), "load {:?}", id);
+        assert!(delete_feed_in(&feeds.0, id.to_string()).is_err(), "delete {:?}", id);
+    }
+
+    // A .json in the folder is listed under its own name, whatever its text claims.
+    let crafted = LocalFeed { id: "../keystore".to_string(), title: "Nice".to_string(), ..blank() };
+    feeds.put("crafted.json", &serde_json::to_string(&crafted).unwrap());
+    let listed = list_feeds_in(&feeds.0).unwrap();
+    assert_eq!(listed[0].id, "crafted");
+    assert_eq!(feeds.load("crafted").id, "crafted");
+    delete_feed_in(&feeds.0, listed[0].id.clone()).unwrap();
+    assert!(feeds.files().is_empty());
+    assert_eq!(dir.files(), ["feeds", "keystore.json", "outside.xml"]);
+}
+
+#[test]
+fn a_feed_with_any_name_can_be_deleted() {
+    let dir = FeedsDir::new();
+    for name in ["Feed (Live) .xml", ".hidden.xml", "a..b.xml"] {
+        dir.put(name, &feed("T", "a"));
+    }
+    for listed in list_feeds_in(&dir.0).unwrap() {
+        delete_feed_in(&dir.0, listed.id).unwrap();
+    }
+    assert!(dir.files().is_empty());
+}
+
 fn blank() -> LocalFeed {
     LocalFeed {
         id: String::new(),

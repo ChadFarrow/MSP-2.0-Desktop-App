@@ -986,15 +986,24 @@ describe('feedReducer local file', () => {
     publisherFeed: { ...createEmptyPublisherFeed(), podcastGuid: 'p', localFile: { id: 'label', guid: 'p' }, sourceFileName: 'label.xml' }
   });
 
-  it('SET_LOCAL_FILE goes to the feed on screen and is not an edit', () => {
-    const payload = { localFile: { id: 'x', guid: null }, sourceFileName: 'feed.xml' };
-    const album = feedReducer(stateWithAlbum(albumWith([])), { type: 'SET_LOCAL_FILE', payload });
-    expect(album.album).toMatchObject(payload);
+  const file = { localFile: { id: 'x', guid: null }, sourceFileName: 'feed.xml' };
+
+  it('SET_LOCAL_FILE goes to the feed that was saved and is not an edit', () => {
+    const before = stateWithAlbum(albumWith([]));
+    const { podcastGuid } = before.album;
+    const album = feedReducer(before, { type: 'SET_LOCAL_FILE', payload: { feedType: 'album', podcastGuid, ...file } });
+    expect(album.album).toEqual({ ...before.album, ...file });
     expect(album.isDirty).toBe(false);
 
-    const publisher = feedReducer({ ...withFile(), feedType: 'publisher' }, { type: 'SET_LOCAL_FILE', payload });
-    expect(publisher.publisherFeed).toMatchObject(payload);
+    // Saved, then switched back to Album before the save was done.
+    const publisher = feedReducer(withFile(), { type: 'SET_LOCAL_FILE', payload: { feedType: 'publisher', podcastGuid: 'p', ...file } });
+    expect(publisher.publisherFeed).toMatchObject(file);
     expect(publisher.album.localFile).toEqual(localFile);
+  });
+
+  it('SET_LOCAL_FILE skips a feed that was opened while the save still ran', () => {
+    const state = withFile();
+    expect(feedReducer(state, { type: 'SET_LOCAL_FILE', payload: { feedType: 'album', podcastGuid: 'the one before', ...file } })).toBe(state);
   });
 
   it('each feed type has its own file', () => {
