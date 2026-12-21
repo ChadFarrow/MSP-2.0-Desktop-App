@@ -54,29 +54,32 @@ traffic. The relay *hint* embedded in a hex-pubkey zap tag is `DEFAULT_RELAYS[0]
 | `track.pubDate` | `<pubDate>` (RFC-822) | `["released", "MM/DD/YYYY"]` | Different date format — convert on round-trip. **`MM/DD`, not `DD/MM`**, and both ends read/write in **UTC** (`formatReleasedDate` / `parseReleasedDate` in `src/utils/dateUtils.ts`). The reader falls back to `DD/MM` only when the first component is >12, which is unambiguous. Getting this pair out of step is what made a publish→import round-trip swap month and day. |
 | `album.language` | `<language>` (channel) | `["language", <code>]` | Lifted from channel to item. |
 | `album.categories` | `<itunes:category text=…/>` (channel) | `["t", "music"]` + `["t", <cat-lowercased>]` per category | Nostr hashtags are always lowercased. `t=music` is always added as discriminator. |
-| value recipients (track override or album) | `<podcast:value>` + `<podcast:valueRecipient>` (item-level if override, else channel) | `["zap", <lnaddr-or-hex>, (<relay>,) <split>]` | Lightning address → `[zap, addr, split]` (**3 elements, split at index 2**). Hex pubkey → `[zap, hex, relay, split]` (4 elements; the relay hint is `DEFAULT_RELAYS[0]`). Node addresses that are neither are silently dropped. `customKey`/`customValue` are not written. ⚠️ See the note below the table — MSP's own reader does not handle the 3-element form. |
+| value recipients (track override or album) | `<podcast:value>` + `<podcast:valueRecipient>` (item-level if override, else channel) | `["zap", <lnaddr-or-hex>, (<relay>,) <split>]` | Lightning address → `[zap, addr, split]` (**3 elements, split at index 2**). Hex pubkey → `[zap, hex, relay, split]` (4 elements; the relay hint is `DEFAULT_RELAYS[0]`). Node addresses that are neither are silently dropped. `customKey`/`customValue` and the recipient's name are not written. See the note below the table for how MSP reads a zap tag back. |
 | `track.description` + `track.persons` | `<description>` + `<podcast:person group=… role=…>` (persons emitted at item level only when `track.overridePersons` is true; otherwise persons live on `<channel>`) | `content` field (plain text) | Description goes first, then a `Credits:` section with `Name: role1, role2` per line. Persons' `href` and `img` are not serialized to Nostr. |
 | — | — | `["client", "MSP 2.0"]` | Added by MSP; useful for consumers to filter/attribute. |
 | — | — | `["alt", "Music track: …"]` | NIP-31 fallback text for non-music clients. |
 | `track.transcriptUrl` / `transcriptType` | `<podcast:transcript url=… type=…/>` | *(not serialized)* | RSS-only. MSP's writer never emits a `Lyrics:` or `License:` section, but `parseNostrMusicContent` *reads* both so that events from other clients aren't lost — their text is folded into `track.description`. |
 | unknown item elements | preserved round-trip in RSS | *(not serialized)* | `track.unknownItemElements` only survives the RSS path. |
 
-### ⚠️ Lightning-address zap splits do not survive a round-trip
+### Reading zap tags back into value recipients
 
-The writer and the reader disagree about where the split lives. `buildZapTags` emits a
-**three**-element tag for a lightning address — `['zap', addr, split]`, split at index 2 —
-while `parseNostrMusicEvent` unconditionally reads `parseInt(t[3])`. For a 3-element tag
-that is `undefined` → `NaN` → `0`, and the recipient is then dropped by the
-`splitPercentage > 0` filter. Only hex-pubkey recipients (4-element tags) come back.
+`parseNostrMusicEvent` reads both forms: `['zap', key, relay, split]` (NIP-57) and the
+three-element `['zap', addr, split]` that `buildZapTags` writes for a Lightning address.
+Both sides use one check for what a Lightning address is (`isLightningAddress()` in
+`addressUtils.ts`); change the form of the tag on both sides or neither.
 
-This is a **code defect, described here as it currently behaves** — not the intended
-design. It is the same shape of writer/reader disagreement that caused the `released`
-date bug, so it is documented rather than papered over.
+`resolvePayee()` in `nostrMusicConverter.ts` then makes a recipient of it:
 
-A related asymmetry: recipients that *do* survive are rebuilt by `buildValueBlockFromZaps`
-as keysend **node** recipients with a fabricated `customKey` of `696969` and the pubkey as
-`customValue`. So `customKey`/`customValue` are not merely lost in the RSS → Nostr
-direction — they are *invented* coming back.
+- A Lightning address is the recipient's address. Its name is the address too, because the
+  tag carries none; MSP's support addresses get their names back.
+- A Nostr public key is **not** a Lightning node and never becomes one. The recipient's
+  address is the `lud16` of the key's profile. When the profile has none, or does not load,
+  the key stays the address, and the Save checks ask for a Lightning address. Only Publish
+  to Nostr Music accepts the key, because a `zap` tag can name one. The address is never
+  left empty: the editor takes such a row for a blank one.
+
+A track keeps its own value block when its payees **or their splits** differ from the
+album's.
 
 ### Example: one track on each side
 
@@ -195,7 +198,7 @@ Nostr kind 36787:
    Tracks with no `album` tag are collected under the name `Singles`.
 2. Channel: `album` → `<title>`, `artist` → `<itunes:author>`, `language` → `<language>`, `image` → `<itunes:image>`, playlist `description` → `<description>`, each `t` (except `music`) → `<itunes:category>`.
 3. Item per track: `title` → `<title>`, `url` → `<enclosure url>` (Nostr carries no MIME type or byte length — supply `type="audio/mpeg"` as a sensible default and either HEAD-request the URL for `length` or omit/zero it; note MSP's generator does not substitute a default for missing `enclosureType`, so be explicit), `duration` → `<itunes:duration>`, `released` (`MM/DD/YYYY`) → `<pubDate>` (RFC-822, midnight UTC), `d` → `<guid isPermaLink="false">`, `image` → `<itunes:image href>`, `explicit=true` → `<itunes:explicit>true`.
-4. Map `zap` tags back to `<podcast:valueRecipient>`. The originals' `customKey`/`customValue` are not recoverable — MSP substitutes a keysend `customKey` of `696969` with the pubkey as `customValue`. Read the lightning-address warning above before relying on this step: MSP's own reader drops 3-element `zap` tags.
+4. Map `zap` tags back to `<podcast:valueRecipient type="lnaddress">` as described above. MSP makes the channel's block from all payees of all tracks, each with the split of the first track that names them, because it does not read the playlist event; a track whose payees differ from that block keeps its own. The originals' `customKey`/`customValue` and names are not recoverable.
 5. Split the first paragraph of `content` before `Credits:` back into `<description>`; parse the `Credits:` lines into `<podcast:person>` entries (group/role/href/img not recoverable without extra conventions).
 6. Fill `<podcast:medium>music</podcast:medium>` and set `<podcast:season>1</podcast:season>` + `<podcast:episode>{track_number}</podcast:episode>`. Season is hardcoded to `1`.
 
@@ -205,9 +208,9 @@ Other import-side limits worth knowing, all in `nostrMusicConverter.ts`: categor
 
 **Lost going RSS → Nostr:** transcripts/lyrics, funding, locked, publisher links, medium, owner contact info, keywords, managingEditor/webMaster, person `href`/`img`, value recipient `customKey`/`customValue`, enclosure `type` and `length`, OP3 routing, season, `<podcast:image>` additional artwork (`podcastImages`), any unknown-namespace elements.
 
-**Lost going Nostr → RSS:** `client`, `alt`, `public`, NIP-09 deletion semantics (RSS has no "retract this item"), the cryptographic signature itself, the album's `<podcast:guid>` (regenerated, because MSP never reads the playlist event), and — through the defect noted above — every lightning-address zap split.
+**Lost going Nostr → RSS:** `client`, `alt`, `public`, NIP-09 deletion semantics (RSS has no "retract this item"), the cryptographic signature itself, and the album's `<podcast:guid>` (regenerated, because MSP never reads the playlist event).
 
-**Preserved on both sides:** track `guid` / `d`, title, enclosure/url, artist, album, track number, duration, explicit flag, release date, image, language, categories (as lowercased hashtags, first 5), and zap splits **for hex-pubkey recipients only**.
+**Preserved on both sides:** track `guid` / `d`, title, enclosure/url, artist, album, track number, duration, explicit flag, release date, image, language, categories (as lowercased hashtags, first 5), and zap splits (a Nostr key comes back as the Lightning address of its profile, when it has one).
 
 ---
 

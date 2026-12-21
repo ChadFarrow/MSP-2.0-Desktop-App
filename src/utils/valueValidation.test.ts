@@ -32,6 +32,17 @@ describe('getValueRecipientErrors', () => {
     expect(getValueRecipientErrors([rec({ name: 'Alice', split: 94 })], 'Value recipient')).toEqual([]);
   });
 
+  it('flags a Nostr key as the address, which no Lightning payment reaches', () => {
+    const payee = rec({ name: 'Alice', address: 'a'.repeat(64), split: 94 });
+    expect(getValueRecipientErrors([payee], 'Value recipient'))
+      .toEqual(['Value recipient "Alice" needs a Lightning address (it has a Nostr key)']);
+    expect(getValueRecipientErrors([payee], 'Value recipient', true)).toEqual([]);
+  });
+
+  it('passes a node key, which has 66 characters', () => {
+    expect(getValueRecipientErrors([rec({ address: '02' + 'a'.repeat(64), type: 'node', split: 94 })], 'Value recipient')).toEqual([]);
+  });
+
   it('passes community-support recipients (split 1)', () => {
     const support = [
       rec({ name: 'MSP 2.0', address: 'chadf@getalby.com', split: 1 }),

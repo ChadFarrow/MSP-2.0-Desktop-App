@@ -2,7 +2,7 @@
 // (meta fields + author/medium extracted from the XML + a lazily-resolved Podcast Index id).
 // Used by both the Nostr "list my feeds" path (api/hosted GET) and the email-account path
 // (api/account/feeds) so both return an identical shape.
-import { list, put } from '@vercel/blob';
+import { list } from '@vercel/blob';
 import { lookupPodcastIndexId } from './feedUtils.js';
 import { extractPodcastMedium } from './xmlUtils.js';
 
@@ -38,14 +38,8 @@ export async function hydrateFeed(feedId: string, metaUrl: string, xmlUrl?: stri
 
   let podcastIndexId = meta.podcastIndexId;
   if (!podcastIndexId) {
+    // Not stored: the record says who owns the feed, and this copy of it can be old.
     podcastIndexId = await lookupPodcastIndexId(feedId);
-    if (podcastIndexId) {
-      put(`feeds/${feedId}.meta.json`, JSON.stringify({ ...meta, podcastIndexId }), {
-        access: 'public',
-        contentType: 'application/json',
-        addRandomSuffix: false
-      }).catch(err => console.warn('Failed to update metadata with PI ID:', err));
-    }
   }
 
   // Spreading the whole meta blob shipped editTokenHash to every caller of

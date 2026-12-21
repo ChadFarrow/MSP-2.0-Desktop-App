@@ -24,7 +24,7 @@ An artist must control every album in their publisher feed: only an album's edit
 - Read MSP albums with `cache: 'no-store'`: a cached read made a publish regenerate an album from its pre-edit XML and PUT it back.
 - Take post-publish status from the publish results, never a re-read: the blob CDN can serve old XML for 60 s after a write. `PublishSection` calls `markLinked(linkedAfterPublish(...))` before re-dispatching the feed, and the automatic re-check skips rows marked linked.
 - A skipped album is `neutral` (`catalogResultTone`), not an error. `summarizeCatalogUpdates` counts skips, so a run that updated nothing never reads "Complete".
-- The Publish section shows when the catalog has any MSP album (`shouldShowPublishSection`) and skips the rest unfetched. With no `msp2-hosted-<guid>` record (it lives in one site address's localStorage), it updates as the signed-in Nostr, then email, owner, and skips on `isRefusal`. With a signer present it runs `checkSignerConnection()` first, since it may sign once per album.
+- The Publish section shows when the catalog has any MSP album (`shouldShowPublishSection`) and skips the rest unfetched. With no `msp2-hosted-<guid>` record (it lives in one site address's localStorage), it updates as the signed-in Nostr, then email, owner, and skips on `isRefusal`. The publisher feed itself goes through `createOrClaimHostedFeed()` as in the Save modal: a new one belongs to the signed-in Nostr identity, else the email account, and a record with no edit token is saved as its owner. With a signer present it runs `checkSignerConnection()` first, since it may sign once per album.
 
 ## Feed-scoped local state: `publisherFeedInstance`
 
