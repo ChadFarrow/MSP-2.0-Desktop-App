@@ -27,7 +27,9 @@ import { getSaveBlockers, formatSaveBlockers, type SaveTarget } from '../../util
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
 import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../utils/localFeedStorage';
 import { extractErrorMessage } from '../../utils/errorHandling';
+import { hasSigner } from '../../utils/nostrSigner';
 import { useNostr } from '../../store/nostrStore';
+import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
 import { apiFetch, isTauri } from '../../utils/api';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
@@ -107,6 +109,10 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const [hostedInfo, setHostedInfo] = useState<HostedFeedInfo | null>(null);
   const [hostedUrl, setHostedUrl] = useState<string | null>(null);
   const [legacyHostedInfo, setLegacyHostedInfo] = useState<HostedFeedInfo | null>(null); // For feeds with mismatched feedId
+  // The save of the old address failed. Kept here, because the record on this computer is
+  // the new address's by then: a retry is possible until the dialog closes.
+  const [oldUrlFailure, setOldUrlFailure] = useState<{ info: HostedFeedInfo; reason: string } | null>(null);
+  const [askUnlink, setAskUnlink] = useState(false);
   const [showRestore, setShowRestore] = useState(false);
   const [restoreFeedId, setRestoreFeedId] = useState('');
   const [restoreToken, setRestoreToken] = useState('');
@@ -133,6 +139,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
 
   // Check if feed is linked to current user's Nostr identity
   const isNostrLinked = hostedInfo?.ownerPubkey && nostrState.user?.pubkey === hostedInfo.ownerPubkey;
+
+  // An upload or a link writes the record again when it ends, so Unlink and Restore wait for it.
+  const hostedBusy = loading || linkingNostr;
+  // The edit token that Unlink deletes. None: an account owns the feed, and nothing is lost.
+  const tokenToLose = [hostedInfo, legacyHostedInfo, oldUrlFailure?.info].find((info) => info?.editToken);
 
   // Helper to get button text based on mode and loading state
   const getButtonText = () => {
@@ -356,9 +367,45 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     }
   };
 
+  // Save the old address of a feed. It never stops the upload to the new one, but the person
+  // sees a failure and can try that address again.
+  const saveOldUrl = async (info: HostedFeedInfo, xml: string, draft: boolean): Promise<boolean> => {
+    try {
+      // A ticked draft box keeps the old address quiet too. An unticked one is not
+      // sent: publishing a draft announces the new address only, not both.
+      await updateHostedFeed(info.feedId, info.editToken, xml, currentFeedTitle, draft || undefined);
+      setOldUrlFailure(null);
+      return true;
+    } catch (err) {
+      setOldUrlFailure({ info, reason: extractErrorMessage(err, 'Failed to update feed') });
+      return false;
+    }
+  };
+
+  const handleRetryOldUrl = async () => {
+    if (!oldUrlFailure) return;
+    setLoading(true);
+    setMessage(null);
+    setAskUnlink(false);
+    const saved = await saveOldUrl(oldUrlFailure.info, generateCurrentFeedXml(), isDraft);
+    setMessage(saved ? { type: 'success', text: 'Old URL updated!' } : { type: 'error', text: 'The old URL is still not updated.' });
+    setLoading(false);
+  };
+
+  const handleUnlink = () => {
+    clearHostedFeedInfo(currentFeedGuid);
+    setHostedInfo(null);
+    setLegacyHostedInfo(null);
+    setOldUrlFailure(null);
+    setAskUnlink(false);
+    setHostedUrl(null);
+    setMessage({ type: 'success', text: isTauri() ? 'Feed unlinked from this computer' : 'Feed unlinked from this browser' });
+  };
+
   const handleSave = async () => {
     setLoading(true);
     setMessage(null);
+    setAskUnlink(false);
     setProgress(null);
 
     // Validate required fields only for publishing modes (not local/download/clipboard/podping).
@@ -490,16 +537,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           };
 
           // If there's a legacy feed with mismatched feedId, update it first
-          if (legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid) {
-            try {
-              // A ticked draft box keeps the old address quiet too. An unticked one is not
-              // sent: publishing a draft announces the new address only, not both.
-              await updateHostedFeed(legacyHostedInfo.feedId, legacyHostedInfo.editToken, hostedXml, currentFeedTitle, draftToSend || undefined);
-            } catch (legacyErr) {
-              // Log but don't fail - legacy feed update is best-effort
-              console.warn('Failed to update legacy feed:', legacyErr);
-            }
-          }
+          const oldUrlFailed = legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid
+            ? !(await saveOldUrl(legacyHostedInfo, hostedXml, draftToSend === true))
+            : oldUrlFailure !== null;
+          // The notice and its retry live in this dialog, so it stays open with them.
+          const finish = (text: string) => (oldUrlFailed ? setMessage({ type: 'success', text }) : showSuccessAndClose(text));
 
           if (hostedInfo) {
             // Update existing feed - use Nostr auth if linked, otherwise token
@@ -516,7 +558,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
 
             // Show PI notification result
             if (updateResult.isDraft) {
-              showSuccessAndClose('Feed updated as draft!');
+              finish('Feed updated as draft!');
             } else if (feedHidden) {
               setPodcastIndexPending(true);
               setMessage({ type: 'success', text: 'Feed updated!' });
@@ -524,7 +566,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setPodcastIndexPending(true);
               setMessage({ type: 'success', text: 'Feed updated! Podcast Index notified.' });
             } else {
-              showSuccessAndClose('Feed updated!');
+              finish('Feed updated!');
             }
           } else if (pendingToken || legacyHostedInfo) {
             // Create new feed at correct URL - use Nostr auth if user opted in
@@ -535,7 +577,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             }
 
             let newInfo: HostedFeedInfo;
-            const shouldLinkNostr = isLoggedIn && nostrState.user?.pubkey;
+            // Signed in is not enough: after a remote signer did not answer at the start, there is
+            // no signer, the server gets no owner, and the record must not name one either.
+            const shouldLinkNostr = isLoggedIn && nostrState.user?.pubkey && hasSigner();
             // No local record doesn't mean a new feed: the record is per site address
             // (and the desktop app has its own), so a feed saved elsewhere arrives here
             // and the create 409s. Then save it as its signed-in owner instead (see
@@ -573,7 +617,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setLegacyHostedInfo(null);
               showDraftState(updateResult);
               if (updateResult.isDraft) {
-                showSuccessAndClose('Feed updated as draft!');
+                finish('Feed updated as draft!');
               } else if (feedHidden) {
                 setPodcastIndexPending(true);
                 setMessage({ type: 'success', text: 'Feed updated!' });
@@ -581,7 +625,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 setPodcastIndexPending(true);
                 setMessage({ type: 'success', text: 'Feed updated! Podcast Index notified.' });
               } else {
-                showSuccessAndClose('Feed updated!');
+                finish('Feed updated!');
               }
               break;
             }
@@ -618,7 +662,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             } else {
               // Build success message with PI result
               let successMsg = legacyHostedInfo
-                ? 'Feed migrated to new URL and legacy URL updated!'
+                ? (oldUrlFailed ? 'Feed migrated to new URL!' : 'Feed migrated to new URL and legacy URL updated!')
                 : (shouldLinkNostr ? 'Feed created and linked to your Nostr identity!' : 'Feed created!');
 
               if (feedHidden) {
@@ -1085,6 +1129,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   </p>
                 </div>
               )}
+              {oldUrlFailure && (
+                <OldUrlNotice feedId={oldUrlFailure.info.feedId} reason={oldUrlFailure.reason} busy={hostedBusy} onRetry={handleRetryOldUrl} />
+              )}
               {pendingToken && !hostedInfo && !legacyHostedInfo && (
                 <div style={{ marginTop: '16px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--warning, #f59e0b)' }}>
                   <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--warning, #f59e0b)' }}>
@@ -1121,9 +1168,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     </button>
                     <button
                       className="btn btn-secondary"
-                      onClick={() => {
-                        downloadHostedFeedBackup(currentFeedGuid, pendingToken, currentFeedTitle, currentFeedGuid);
-                        setMessage({ type: 'success', text: 'Backup file downloaded' });
+                      onClick={async () => {
+                        const saved = await downloadHostedFeedBackup(currentFeedGuid, pendingToken, currentFeedTitle, currentFeedGuid);
+                        if (saved) setMessage({ type: 'success', text: 'Backup file saved' });
                       }}
                     >
                       Download Backup
@@ -1157,6 +1204,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       setTokenAcknowledged(false);
                       setShowRestore(true);
                     }}
+                    disabled={hostedBusy}
                   >
                     Already have a token? Restore existing feed
                   </button>
@@ -1206,20 +1254,28 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     >
                       Copy URL
                     </button>
-                    <button
-                      className="btn btn-secondary"
-                      style={{ fontSize: '0.75rem' }}
-                      onClick={() => {
-                        clearHostedFeedInfo(currentFeedGuid);
-                        setHostedInfo(null);
-                        setLegacyHostedInfo(null);
-                        setHostedUrl(null);
-                        setMessage({ type: 'success', text: 'Feed unlinked from this browser' });
-                      }}
-                    >
-                      Unlink
-                    </button>
+                    {!(askUnlink && tokenToLose) && (
+                      <button
+                        className="btn btn-secondary"
+                        style={{ fontSize: '0.75rem' }}
+                        onClick={() => (tokenToLose ? setAskUnlink(true) : handleUnlink())}
+                        disabled={hostedBusy}
+                      >
+                        Unlink
+                      </button>
+                    )}
                   </div>
+                  {askUnlink && tokenToLose && (
+                    <UnlinkQuestion
+                      // Never "your account owns it": a record on this computer can name an owner
+                      // that MSP does not have (see shouldLinkNostr), and then the token is the only key.
+                      accountOwnsIt={false}
+                      busy={hostedBusy}
+                      onSaveToken={() => downloadHostedFeedBackup(tokenToLose.feedId, tokenToLose.editToken, currentFeedTitle, currentFeedGuid)}
+                      onUnlink={handleUnlink}
+                      onKeep={() => setAskUnlink(false)}
+                    />
+                  )}
                   {(podcastIndexPageUrl || podcastIndexPending) && (
                     <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
                       <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
