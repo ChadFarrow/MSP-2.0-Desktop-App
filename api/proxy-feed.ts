@@ -16,7 +16,7 @@ import { safeFetchFollow, readCapped, looksLikeFeedText } from './_utils/safeFet
  * (Contrast /api/verify-feed-url, which safely has no allowlist because it
  * returns a verdict and never the bytes. Different bargain, not the same one.)
  *
- * The allowlist was replaced, not simply dropped. Six guards, all load-bearing:
+ * The allowlist was replaced, not simply dropped. Seven guards, all load-bearing:
  *   1. assertPublicHttpUrl on the first hop AND every redirect hop (safeFetch).
  *   2. A hard byte cap; an oversized body is refused, never truncated-and-served.
  *   3. A feed-shape sniff BEFORE any byte is written to the response, so an
@@ -28,7 +28,10 @@ import { safeFetchFollow, readCapped, looksLikeFeedText } from './_utils/safeFet
  *   5. No upstream response header is echoed, and Content-Type is FORCED to XML
  *      — passing through text/html here would be stored XSS on our own origin.
  *   6. A per-IP rate limit.
- * Removing any one of these puts us back to an open SSRF read primitive.
+ *   7. A sandboxed CSP on the feed bytes, as api/hosted/[feedId].ts sends: XML is
+ *      active content in a browser too, so the forced Content-Type alone is not enough.
+ * Removing one of 1-6 puts us back to an open SSRF read primitive; removing 7 lets
+ * third-party bytes run in our origin.
  *
  * KNOWN RESIDUAL — DNS rebinding: assertPublicHttpUrl resolves the hostname,
  * then fetch resolves it again, so a TTL-0 record can answer public to the check
@@ -242,6 +245,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // with its own script tags, is stored XSS on musicsideproject.com.
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Opened as a document, XML can carry an XHTML script element or an
+    // <?xml-stylesheet?>. This runs no script and loads nothing. It has no effect
+    // on the app, which reads these bytes with fetch().
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'public, max-age=60');
     return res.status(200).send(text);
   } catch (error) {
