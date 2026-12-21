@@ -6,8 +6,6 @@
 //       Path entropy = 256-bit random token hash. Content carries only emailHash (never raw email).
 //   accounts/feeds/<accountIndexKey>.json    — per-account feed list. Path = keyed HMAC of the
 //       emailHash (unguessable without the server key).
-//   accounts/index/<emailHash>.json          — its old place, read until the move is done
-//       (accountIndexMove.ts; docs/claude/hosting-and-indexing.md). Nothing new is written there.
 // External callers cannot list() (needs BLOB_READ_WRITE_TOKEN) and cannot guess the store
 // subdomain + high-entropy path, so neither namespace is enumerable.
 import { put, list, del } from '@vercel/blob';
@@ -43,17 +41,9 @@ export function linkBlobPath(rawToken: string): string {
   return `accounts/links/${hashToken(rawToken)}.json`;
 }
 
-export const INDEX_PREFIX = 'accounts/feeds/';
-export const OLD_INDEX_PREFIX = 'accounts/index/';
-
 /** Blob path for an account's feed index. */
 export function indexBlobPath(emailHashHex: string): string {
-  return `${INDEX_PREFIX}${accountIndexKey(emailHashHex)}.json`;
-}
-
-/** Where that index was before the move. */
-export function oldIndexBlobPath(emailHashHex: string): string {
-  return `${OLD_INDEX_PREFIX}${emailHashHex}.json`;
+  return `accounts/feeds/${accountIndexKey(emailHashHex)}.json`;
 }
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -115,69 +105,43 @@ export async function redeemMagicLink(rawToken: string): Promise<MagicLinkRecord
 }
 
 /**
- * Read one index file. Throws when it cannot be read: a list that is there but unreadable
- * must never count as empty, or the next write would replace it.
+ * Read an account's feed index (empty list if none). Throws when a list is there but cannot
+ * be read: it must never count as empty, or the next write would replace it.
  */
-export async function readIndexFile(url: string): Promise<AccountIndex> {
-  const index = await fetchJson<AccountIndex>(url);
-  if (!index || !Array.isArray(index.feedIds)) throw new Error('Account index could not be read');
-  return index;
-}
-
-async function readIndexAt(path: string): Promise<string[] | null> {
+export async function getAccountFeedIds(emailHashHex: string): Promise<string[]> {
+  const path = indexBlobPath(emailHashHex);
   const { blobs } = await list({ prefix: path });
   const blob = blobs.find(b => b.pathname === path);
-  return blob ? (await readIndexFile(blob.url)).feedIds : null;
+  if (!blob) return [];
+  const index = await fetchJson<AccountIndex>(blob.url);
+  if (!index || !Array.isArray(index.feedIds)) throw new Error('Account index could not be read');
+  return index.feedIds;
 }
 
-/** The account's list in its place and in its old one. Null: no file there. */
-async function readBothPlaces(emailHashHex: string) {
-  const [current, old] = await Promise.all([
-    readIndexAt(indexBlobPath(emailHashHex)),
-    readIndexAt(oldIndexBlobPath(emailHashHex))
-  ]);
-  return { current, old };
-}
-
-export const mergeFeedIds = (...lists: (string[] | null)[]): string[] =>
-  Array.from(new Set(lists.flatMap(ids => ids ?? [])));
-
-/** Read an account's feed index (empty list if none). */
-export async function getAccountFeedIds(emailHashHex: string): Promise<string[]> {
-  const { current, old } = await readBothPlaces(emailHashHex);
-  return mergeFeedIds(current, old);
-}
-
-export async function writeAccountIndex(
-  path: string,
-  emailHashHex: string,
-  feedIds: string[],
-  { allowOverwrite = true }: { allowOverwrite?: boolean } = {}
-): Promise<void> {
+async function writeAccountIndex(emailHashHex: string, feedIds: string[]): Promise<void> {
   const index: AccountIndex = {
     emailHash: emailHashHex,
-    feedIds: mergeFeedIds(feedIds),
+    feedIds: Array.from(new Set(feedIds)),
     updatedAt: Date.now()
   };
-  await put(path, JSON.stringify(index), {
+  await put(indexBlobPath(emailHashHex), JSON.stringify(index), {
     access: 'public',
     contentType: 'application/json',
     addRandomSuffix: false,
-    allowOverwrite
+    allowOverwrite: true
   });
 }
 
 /** Add a feedId to an account's index (idempotent). */
 export async function addFeedToAccount(emailHashHex: string, feedId: string): Promise<void> {
-  const { current, old } = await readBothPlaces(emailHashHex);
-  if (current?.includes(feedId)) return;
-  await writeAccountIndex(indexBlobPath(emailHashHex), emailHashHex, mergeFeedIds(current, old, [feedId]));
+  const current = await getAccountFeedIds(emailHashHex);
+  if (current.includes(feedId)) return;
+  await writeAccountIndex(emailHashHex, [...current, feedId]);
 }
 
-/** Remove a feedId from an account's index (idempotent), in each place that has it. */
+/** Remove a feedId from an account's index (idempotent). */
 export async function removeFeedFromAccount(emailHashHex: string, feedId: string): Promise<void> {
-  const { current, old } = await readBothPlaces(emailHashHex);
-  for (const [path, ids] of [[indexBlobPath(emailHashHex), current], [oldIndexBlobPath(emailHashHex), old]] as const) {
-    if (ids?.includes(feedId)) await writeAccountIndex(path, emailHashHex, ids.filter(id => id !== feedId));
-  }
+  const current = await getAccountFeedIds(emailHashHex);
+  if (!current.includes(feedId)) return;
+  await writeAccountIndex(emailHashHex, current.filter(id => id !== feedId));
 }
