@@ -492,7 +492,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           // If there's a legacy feed with mismatched feedId, update it first
           if (legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid) {
             try {
-              await updateHostedFeed(legacyHostedInfo.feedId, legacyHostedInfo.editToken, hostedXml, currentFeedTitle);
+              // A ticked draft box keeps the old address quiet too. An unticked one is not
+              // sent: publishing a draft announces the new address only, not both.
+              await updateHostedFeed(legacyHostedInfo.feedId, legacyHostedInfo.editToken, hostedXml, currentFeedTitle, draftToSend || undefined);
             } catch (legacyErr) {
               // Log but don't fail - legacy feed update is best-effort
               console.warn('Failed to update legacy feed:', legacyErr);
@@ -1210,6 +1212,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       onClick={() => {
                         clearHostedFeedInfo(currentFeedGuid);
                         setHostedInfo(null);
+                        setLegacyHostedInfo(null);
                         setHostedUrl(null);
                         setMessage({ type: 'success', text: 'Feed unlinked from this browser' });
                       }}
