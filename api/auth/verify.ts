@@ -37,6 +37,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const metaBlob = blobs.find(b => b.pathname === path);
       if (metaBlob) {
         const meta = await (await fetch(metaBlob.url)).json().catch(() => ({}));
+        // The edit token was checked when the link was asked for. The feed can have been
+        // deleted since, and its GUID used for another feed, which that token says nothing about.
+        if (meta.createdAt !== record.feedCreatedAt) {
+          return res.status(400).json({ error: 'This link is for an earlier version of this feed. Request a new one.' });
+        }
         await put(path, JSON.stringify({
           ...meta,
           ownerEmailHash: record.emailHash,

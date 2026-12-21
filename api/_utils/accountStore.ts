@@ -18,6 +18,8 @@ export interface MagicLinkRecord {
   emailHash: string;
   purpose: MagicLinkPurpose;
   feedId?: string;
+  /** `createdAt` of the feed's record when a claim link was asked for: it names that feed, not a later one with its GUID. */
+  feedCreatedAt?: string;
   createdAt: number;
   expiresAt: number;
 }
@@ -61,6 +63,7 @@ export async function storeMagicLink(params: {
   emailHash: string;
   purpose: MagicLinkPurpose;
   feedId?: string;
+  feedCreatedAt?: string;
   ttlMs: number;
 }): Promise<string> {
   const rawToken = generateLinkToken();
@@ -69,6 +72,7 @@ export async function storeMagicLink(params: {
     emailHash: params.emailHash,
     purpose: params.purpose,
     feedId: params.feedId,
+    feedCreatedAt: params.feedCreatedAt,
     createdAt: now,
     expiresAt: now + params.ttlMs
   };
