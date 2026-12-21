@@ -452,13 +452,20 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       });
     }
 
-    case 'REMOVE_TRACK':
+    case 'REMOVE_TRACK': {
+      const tracks = activeAlbum.tracks.filter((_, i) => i !== action.payload);
+      // Music: a track keeps its own number (singles 4 and 6 stay 4 and 6 without 2), and one
+      // the user has not numbered follows the track above it. Video: the number is the position.
+      const byNumber = ordersByTrackNumber(activeAlbum.medium);
+      let previous = 0;
       return updateActiveFeed(state, {
         ...activeAlbum,
-        tracks: activeAlbum.tracks
-          .filter((_, i) => i !== action.payload)
-          .map((t, i) => ({ ...t, trackNumber: i + 1 }))
+        tracks: tracks.map((t, i) => {
+          previous = byNumber ? t.episode ?? previous + 1 : i + 1;
+          return { ...t, trackNumber: previous };
+        })
       });
+    }
 
     case 'REORDER_TRACKS': {
       const tracks = [...activeAlbum.tracks];

@@ -190,6 +190,37 @@ describe('feedReducer singles of a music album (tracks 2, 4 and 6 on different d
   });
 });
 
+describe('feedReducer REMOVE_TRACK on a music feed', () => {
+  // The number written as <podcast:episode>, and the one on the row's badge.
+  const numbers = (state: FeedState) => state.album.tracks.map(t => [t.episode ?? t.trackNumber, t.trackNumber]);
+
+  it('keeps the numbers of an album of singles, also of a new track the user has not numbered', () => {
+    const album = albumWith(['', '', '']);
+    album.tracks = album.tracks.map((t, i) => ({ ...t, trackNumber: (i + 1) * 2, episode: (i + 1) * 2 }));
+    const added = feedReducer(makeState(album), { type: 'ADD_TRACK' });
+    expect(numbers(added)).toEqual([[2, 2], [4, 4], [6, 6], [7, 7]]);
+
+    const removed = feedReducer(added, { type: 'REMOVE_TRACK', payload: 0 });
+    expect(numbers(removed)).toEqual([[4, 4], [6, 6], [7, 7]]);
+    expect(trackOrderIssue(removed.album.tracks, 'music')).toBeNull();
+  });
+
+  it('closes the gap when no track has a number of its own', () => {
+    const album = albumWith(['', '', '']);
+    album.tracks = album.tracks.map((t, i) => ({ ...t, trackNumber: i + 1, episode: undefined }));
+    expect(numbers(feedReducer(makeState(album), { type: 'REMOVE_TRACK', payload: 1 }))).toEqual([[1, 1], [2, 2]]);
+  });
+});
+
+describe('feedReducer REMOVE_TRACK on a video feed', () => {
+  it('numbers the videos by position, as before', () => {
+    const album = videoWith(['', '', '']);
+    album.tracks = album.tracks.map((t, i) => ({ ...t, trackNumber: (i + 1) * 2, episode: (i + 1) * 2 }));
+    const state = feedReducer(makeState(album), { type: 'REMOVE_TRACK', payload: 0 });
+    expect(state.album.tracks.map(t => [t.trackNumber, t.episode])).toEqual([[1, 4], [2, 6]]);
+  });
+});
+
 describe('feedReducer SET_TRACK_NUMBER on a video feed', () => {
   it('moves the video to that position and lines the dates up, as before', () => {
     const state = feedReducer(
