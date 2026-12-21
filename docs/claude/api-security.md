@@ -27,7 +27,7 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 
 ### `api/proxy-feed.ts`
 
-Six guards replaced the old allowlist; dropping any one reopens an SSRF read primitive: (1) per-hop `assertPublicHttpUrl`; (2) `MAX_BODY_BYTES` 4 MB, oversize refused with 413, never truncated; (3) feed sniff (`<rss`/`<feed`/`<channel`) within `SNIFF_WINDOW` 64 KB before any byte is written; (4) fixed outbound headers, userinfo rejected; (5) no upstream header echoed, `Content-Type: application/xml` plus `nosniff` forced (echoing `text/html` is stored XSS on our origin); (6) `proxy-feed:` rate limit.
+Seven guards replaced the old allowlist; dropping one of 1-6 reopens an SSRF read primitive, dropping 7 lets third-party bytes run in our origin: (1) per-hop `assertPublicHttpUrl`; (2) `MAX_BODY_BYTES` 4 MB, oversize refused with 413, never truncated; (3) feed sniff (`<rss`/`<feed`/`<channel`) within `SNIFF_WINDOW` 64 KB before any byte is written; (4) fixed outbound headers, userinfo rejected; (5) no upstream header echoed, `Content-Type: application/xml` plus `nosniff` forced (echoing `text/html` is stored XSS on our origin); (6) `proxy-feed:` rate limit; (7) `Content-Security-Policy: default-src 'none'; sandbox`, as hosted feeds get, because XML can carry script too.
 
 - 4 MB sits under Vercel's 4.5 MB response ceiling; above ~4.4 MB the user gets Vercel's opaque error instead of MSP's 413. Large feeds use the client's direct fetch.
 - `MAX_REDIRECTS` 10: shared hosting chains http, https, www, slash, CDN, region.
