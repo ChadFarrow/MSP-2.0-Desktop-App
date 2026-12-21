@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { parseNostrMusicEvent, convertNostrMusicToAlbum } from './nostrMusicConverter';
-import type { NostrEvent, NostrMusicAlbumGroup } from '../types/nostr';
+import type { NostrEvent, NostrMusicAlbumGroup, NostrMusicTrackInfo } from '../types/nostr';
+import { feedReducer } from '../store/feedStore';
+import type { FeedState } from '../store/feedStore';
+import { trackOrderIssue } from './trackOrder';
 
 function buildTrackEvent(overrides: { tags?: string[][]; content?: string } = {}): NostrEvent {
   const baseTags: string[][] = [
@@ -130,6 +133,35 @@ describe('parseNostrMusicEvent', () => {
       };
       const album = await convertNostrMusicToAlbum(group, false);
       expect(album.op3).toBeFalsy();
+    });
+  });
+
+  describe('track numbers on Nostr import', () => {
+    const numberedTrack = (trackNumber: number): NostrMusicTrackInfo => ({
+      id: `evt${trackNumber}`,
+      dTag: `track-${trackNumber}`,
+      title: `Track ${trackNumber}`,
+      artist: 'Test Artist',
+      album: 'Test Album',
+      trackNumber,
+      url: `https://example.com/${trackNumber}.mp3`,
+      genres: [],
+      zapSplits: [],
+      content: {},
+      createdAt: 1700000000,
+    });
+
+    it('keeps the numbers of the other tracks when one is removed', async () => {
+      const album = await convertNostrMusicToAlbum(
+        { albumName: 'Test Album', artist: 'Test Artist', tracks: [2, 4, 6].map(numberedTrack) },
+        false
+      );
+      expect(album.tracks.map(t => t.episode)).toEqual([2, 4, 6]);
+
+      const state = { album, feedType: 'album' } as FeedState;
+      const removed = feedReducer(state, { type: 'REMOVE_TRACK', payload: 0 }).album.tracks;
+      expect(removed.map(t => [t.trackNumber, t.episode])).toEqual([[4, 4], [6, 6]]);
+      expect(trackOrderIssue(removed, album.medium)).toBeNull();
     });
   });
 });
