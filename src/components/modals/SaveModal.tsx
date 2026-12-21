@@ -27,6 +27,7 @@ import { getSaveBlockers, formatSaveBlockers, type SaveTarget } from '../../util
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
 import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../utils/localFeedStorage';
 import { extractErrorMessage } from '../../utils/errorHandling';
+import { hasSigner } from '../../utils/nostrSigner';
 import { useNostr } from '../../store/nostrStore';
 import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
@@ -143,7 +144,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const hostedBusy = loading || linkingNostr;
   // The edit token that Unlink deletes. None: an account owns the feed, and nothing is lost.
   const tokenToLose = [hostedInfo, legacyHostedInfo, oldUrlFailure?.info].find((info) => info?.editToken);
-  const accountOwnsIt = tokenToLose === hostedInfo && !!isNostrLinked;
 
   // Helper to get button text based on mode and loading state
   const getButtonText = () => {
@@ -392,18 +392,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setLoading(false);
   };
 
-  // False: there is no backup file, because the person cancelled or the write failed.
-  const saveTokenFile = async (feedId: string, editToken: string): Promise<boolean> => {
-    setMessage(null);
-    try {
-      return await downloadHostedFeedBackup(feedId, editToken, currentFeedTitle, currentFeedGuid);
-    } catch (e) {
-      // Tauri rejects with the text itself, not with an Error.
-      setMessage({ type: 'error', text: `Could not save the backup file: ${typeof e === 'string' ? e : extractErrorMessage(e, 'unknown error')}` });
-      return false;
-    }
-  };
-
   const handleUnlink = () => {
     clearHostedFeedInfo(currentFeedGuid);
     setHostedInfo(null);
@@ -589,7 +577,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             }
 
             let newInfo: HostedFeedInfo;
-            const shouldLinkNostr = isLoggedIn && nostrState.user?.pubkey;
+            // Signed in is not enough: after a remote signer did not answer at the start, there is
+            // no signer, the server gets no owner, and the record must not name one either.
+            const shouldLinkNostr = isLoggedIn && nostrState.user?.pubkey && hasSigner();
             // No local record doesn't mean a new feed: the record is per site address
             // (and the desktop app has its own), so a feed saved elsewhere arrives here
             // and the create 409s. Then save it as its signed-in owner instead (see
@@ -1179,7 +1169,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     <button
                       className="btn btn-secondary"
                       onClick={async () => {
-                        if (await saveTokenFile(currentFeedGuid, pendingToken)) setMessage({ type: 'success', text: 'Backup file saved' });
+                        const saved = await downloadHostedFeedBackup(currentFeedGuid, pendingToken, currentFeedTitle, currentFeedGuid);
+                        if (saved) setMessage({ type: 'success', text: 'Backup file saved' });
                       }}
                     >
                       Download Backup
@@ -1276,9 +1267,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   </div>
                   {askUnlink && tokenToLose && (
                     <UnlinkQuestion
-                      accountOwnsIt={accountOwnsIt}
+                      // Never "your account owns it": a record on this computer can name an owner
+                      // that MSP does not have (see shouldLinkNostr), and then the token is the only key.
+                      accountOwnsIt={false}
                       busy={hostedBusy}
-                      onSaveToken={() => saveTokenFile(tokenToLose.feedId, tokenToLose.editToken)}
+                      onSaveToken={() => downloadHostedFeedBackup(tokenToLose.feedId, tokenToLose.editToken, currentFeedTitle, currentFeedGuid)}
                       onUnlink={handleUnlink}
                       onKeep={() => setAskUnlink(false)}
                     />

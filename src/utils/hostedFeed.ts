@@ -2,6 +2,7 @@
 import { toFileNamePart } from './downloadName';
 import { hostedFeedStorage, type HostedFeedInfo } from './storage';
 import { createAdminAuthHeader } from './adminAuth';
+import { extractErrorMessage } from './errorHandling';
 import { hasSigner } from './nostrSigner';
 import { apiFetch, isTauri, resolveApiUrl } from './api';
 import { saveToDesktop, loadFromDesktop, DESKTOP_KEYS } from './desktopStorage';
@@ -226,9 +227,9 @@ export interface HostedFeedBackup {
 }
 
 /**
- * Save a backup JSON file containing hosted feed credentials. False: the person cancelled.
- * The desktop app asks where to save it, so it knows that the file is there (throws when the
- * write fails). A browser only starts a download.
+ * Save a backup JSON file containing hosted feed credentials. False: there is no file.
+ * The desktop app asks where to save it, and says so itself when the write fails, because
+ * PublishSection.tsx (web's file) doesn't read the answer. A browser only starts a download.
  */
 export async function downloadHostedFeedBackup(
   feedId: string,
@@ -254,12 +255,19 @@ export async function downloadHostedFeedBackup(
   const filename = `msp-feed-backup-${titleSlug}-${feedIdPrefix}.json`;
 
   if (isTauri()) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
+    const { save, message } = await import('@tauri-apps/plugin-dialog');
     const { writeTextFile } = await import('@tauri-apps/plugin-fs');
-    const path = await save({ defaultPath: filename, filters: [{ name: 'JSON Backup', extensions: ['json'] }] });
-    if (!path) return false;
-    await writeTextFile(path, json);
-    return true;
+    try {
+      const path = await save({ defaultPath: filename, filters: [{ name: 'JSON Backup', extensions: ['json'] }] });
+      if (!path) return false;
+      await writeTextFile(path, json);
+      return true;
+    } catch (e) {
+      // Tauri rejects with the text itself, not with an Error.
+      const reason = typeof e === 'string' ? e : extractErrorMessage(e, 'unknown error');
+      await message(`Could not save the backup file: ${reason}`, { title: 'MSP', kind: 'error' });
+      return false;
+    }
   }
 
   const blob = new Blob([json], { type: 'application/json' });

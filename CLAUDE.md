@@ -300,8 +300,9 @@ Actions are dispatched via reducer pattern. The `FeedAction` union type in `feed
 Tests: `SaveModal.hosted.test.tsx`.
 
 **The Unlink question and the old-address notice are a port (MSP-2.0#249).** `HostedFeedNotices.tsx` is web's file, byte-identical; its mounts and the logic are in this fork's `SaveModal.tsx`. What differs here:
-- **"Save token" and "Download Backup" ask where to save the file** (`downloadHostedFeedBackup()`: Tauri `save()` + `writeTextFile()`). It resolves `false` when the person cancels, so the question never calls a token saved that has no file. In a browser it stays a download.
+- **"Save token" and "Download Backup" ask where to save the file** (`downloadHostedFeedBackup()`: Tauri `save()` + `writeTextFile()`). It resolves `false` when the person cancels or the write fails (it then shows the reason in a native message), so the question never calls a token saved that has no file. In a browser it stays a download.
 - **A hosted save closes this dialog after 1.5 s, but not when the save of the old address failed** (`finish()`): the notice and its retry live in the dialog.
+- **`accountOwnsIt` is always `false` here.** Web checks the signer before a hosted save; this fork does not, so a record made while a remote signer did not answer can name an owner that MSP does not have, and the token is then the only key. `shouldLinkNostr` needs `hasSigner()` now, so a new record is right.
 - Not ported: web's "Restore it" link, because this dialog has "Restore existing feed" for everyone.
 
 Tests: `SaveModal.hosted.test.tsx`.

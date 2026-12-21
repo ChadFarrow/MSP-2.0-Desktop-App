@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '../../test/utils';
-import { save } from '@tauri-apps/plugin-dialog';
+import { save, message } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 import { SaveModal } from './SaveModal';
 import { generateTestAlbum } from '../../utils/testData';
@@ -14,7 +14,7 @@ vi.mock('../../store/nostrStore', () => ({
 }));
 
 // The desktop app's own save window and file write.
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(), message: vi.fn() }));
 vi.mock('@tauri-apps/plugin-fs', () => ({ writeTextFile: vi.fn() }));
 
 // The saves only. "Link Credentials" runs for real (linkHostedFeed.ts) on a stubbed fetch.
@@ -277,6 +277,16 @@ describe('Unlink', () => {
     expect(question()).not.toBeInTheDocument();
   });
 
+  // The record can name an owner that MSP does not have, so it is no proof.
+  it('asks for a feed that is linked to the signed-in account too, and does not call the token needless', () => {
+    user = { pubkey: 'a'.repeat(64) };
+    vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, ownerPubkey: user.pubkey });
+    openHosted();
+    press('Unlink');
+    expect(question()).toHaveTextContent(/Without the token you cannot update or delete this feed/);
+    expect(question()).not.toHaveTextContent(/Your account owns this feed/);
+  });
+
   it('does not ask when an account owns the feed and there is no token here', () => {
     user = { pubkey: 'a'.repeat(64) };
     vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, editToken: '', ownerPubkey: user.pubkey });
@@ -323,10 +333,25 @@ describe('Unlink', () => {
       setUp();
       open();
       await waitFor(() => expect(save).toHaveBeenCalled());
-      if (text) await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
+      if (text) await waitFor(() => expect(message).toHaveBeenCalledWith(expect.stringMatching(text), expect.anything()));
       expect(button('Unlink without saving')).toBeInTheDocument();
       expect(button('Save token')).toBeInTheDocument();
     });
+  });
+});
+
+describe('a new feed of a signed-in person whose signer does not answer', () => {
+  it('is saved with its token, and its record names no owner', async () => {
+    user = { pubkey: 'a'.repeat(64) };
+    vi.mocked(createHostedFeed).mockResolvedValue({ feedId: GUID, editToken: TOKEN, url: '', blobUrl: '' });
+    openHosted();
+    fireEvent.click(screen.getByLabelText(/I have saved my edit token/));
+    upload();
+    await waitFor(() => expect(createHostedFeed).toHaveBeenCalled());
+    await waitFor(() => expect(saveHostedFeedInfo).toHaveBeenCalled());
+    const record = vi.mocked(saveHostedFeedInfo).mock.calls.at(-1)![1];
+    expect(record.editToken).not.toBe('');
+    expect(record.ownerPubkey).toBeUndefined();
   });
 });
 
