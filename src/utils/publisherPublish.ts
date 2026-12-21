@@ -124,17 +124,16 @@ const updateAsOwner = (owner: HostedOwner, feedId: string, xml: string, title: s
     ? updateHostedFeedWithNostr(feedId, xml, title)
     : updateHostedFeedWithEmail(feedId, xml, title);
 
-// Save as whichever signed-in identity owns the feed. False: none of them does.
-async function updateAsSignedInOwner(feedId: string, xml: string, title: string): Promise<boolean> {
+// Save as whichever signed-in identity owns the feed. Null: none of them does.
+async function updateAsSignedInOwner(feedId: string, xml: string, title: string) {
   for (const owner of signedInOwners()) {
     try {
-      await updateAsOwner(owner, feedId, xml, title);
-      return true;
+      return await updateAsOwner(owner, feedId, xml, title);
     } catch (err) {
       if (!isRefusal(err)) throw err;
     }
   }
-  return false;
+  return null;
 }
 
 // What this browser records about a feed that a signed-in identity owns.
@@ -367,27 +366,29 @@ export async function processCatalogFeed(
     if (feedId) {
       const hostedInfo = getHostedFeedInfo(album.podcastGuid);
       const record = hostedInfo && hostedInfo.feedId === feedId ? hostedInfo : null;
-      let updated = false;
+      let saved: { isDraft?: boolean } | null;
 
       if (record?.ownerPubkey && hasSigner()) {
-        await updateHostedFeedWithNostr(feedId, updatedXml, feedTitle);
-        updated = true;
+        saved = await updateHostedFeedWithNostr(feedId, updatedXml, feedTitle);
       } else if (record?.editToken) {
-        await updateHostedFeed(feedId, record.editToken, updatedXml, feedTitle);
-        updated = true;
+        saved = await updateHostedFeed(feedId, record.editToken, updatedXml, feedTitle);
       } else {
         // No usable record. That record lives in one site address's localStorage,
         // so an album saved on another address (or in another browser) arrives here
         // with none — but the server accepts its Nostr or email owner without one.
-        updated = await updateAsSignedInOwner(feedId, updatedXml, feedTitle);
-        if (!updated && signedInOwners().length > 0) {
+        saved = await updateAsSignedInOwner(feedId, updatedXml, feedTitle);
+        if (!saved && signedInOwners().length > 0) {
           return { title: feedTitle, feedGuid: item.feedGuid, status: 'skipped', message: 'Not owned by your signed-in account' };
         }
       }
 
-      if (updated) {
-        // Notify PI in background (don't wait)
-        notifyPodcastIndex(feedUrl, album.medium).catch(err => console.warn('PI notification failed:', err));
+      if (saved) {
+        // Notify PI in background (don't wait). Not for a draft: only the server knows that
+        // the album is one, and its artist has not released it. Nor for a hidden album: this
+        // call also registers a feed, and the save itself sent the ping that a hidden one needs.
+        if (!saved.isDraft && !album.itunesBlock) {
+          notifyPodcastIndex(feedUrl, album.medium).catch(err => console.warn('PI notification failed:', err));
+        }
         return {
           title: feedTitle,
           feedGuid: item.feedGuid,

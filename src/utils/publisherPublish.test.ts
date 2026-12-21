@@ -213,6 +213,43 @@ describe('processCatalogFeed without a browser record', () => {
   });
 });
 
+describe('processCatalogFeed and Podcast Index', () => {
+  const announced = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter(url => url.startsWith('/api/pubnotify'));
+  const withToken = () => vi.mocked(getHostedFeedInfo).mockReturnValue({ feedId: ALBUM, editToken: 't', createdAt: 1, lastUpdated: 1 });
+  beforeEach(() => { vi.mocked(fetchCatalogFeedXml).mockResolvedValue(albumXml()); });
+
+  it.each([
+    ['its edit token', withToken, updateHostedFeed],
+    ['its Nostr owner', () => vi.mocked(hasSigner).mockReturnValue(true), updateHostedFeedWithNostr],
+    ['its email owner', () => vi.mocked(isEmailLoggedIn).mockReturnValue(true), updateHostedFeedWithEmail]
+  ])('links a draft album with %s and announces nothing', async (_, signIn, update) => {
+    signIn();
+    vi.mocked(update).mockResolvedValue({ success: true, isDraft: true });
+    const result = await processCatalogFeed(item(MSP_URL), PUBLISHER, PUBLISHER_URL);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe('updated');
+    expect(announced()).toEqual([]);
+  });
+
+  it('links a hidden album and does not ask Podcast Index to list it', async () => {
+    withToken();
+    vi.mocked(updateHostedFeed).mockResolvedValue({ success: true, isDraft: false });
+    vi.mocked(fetchCatalogFeedXml).mockResolvedValue(albumXml('<itunes:block>Yes</itunes:block>'));
+    const result = await processCatalogFeed(item(MSP_URL), PUBLISHER, PUBLISHER_URL);
+    expect(result.status).toBe('updated');
+    expect(vi.mocked(updateHostedFeed).mock.calls[0][2]).toContain('<itunes:block>Yes</itunes:block>');
+    expect(announced()).toEqual([]);
+  });
+
+  it('announces an album that is public, with its medium', async () => {
+    withToken();
+    vi.mocked(updateHostedFeed).mockResolvedValue({ success: true, isDraft: false });
+    await processCatalogFeed(item(MSP_URL), PUBLISHER, PUBLISHER_URL);
+    expect(announced()).toHaveLength(1);
+    expect(announced()[0]).toContain('medium=music');
+  });
+});
+
 describe('after a publish', () => {
   const result = (feedGuid: string, status: FeedUpdateResult['status']): FeedUpdateResult => ({ title: feedGuid, feedGuid, status });
 
