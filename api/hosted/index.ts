@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { put, list } from '@vercel/blob';
+import { put, del, list } from '@vercel/blob';
 import { randomBytes } from 'crypto';
 import { parseAuthHeader, parseFeedAuthHeader } from '../_utils/adminAuth.js';
 import {
@@ -164,6 +164,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : generateEditToken();
     const editTokenHash = hashToken(editToken);
 
+    // An identity that is sent has to be good. Creating the feed without the owner that
+    // the caller named would leave its edit token as the only way in, and the caller
+    // would believe the feed is on their account.
+    //
     // Check for Nostr auth - if provided, set owner immediately
     const authHeader = req.headers['authorization'] as string | undefined;
     let ownerPubkey: string | undefined;
@@ -171,10 +175,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (authHeader?.startsWith('Nostr ')) {
       const nostrAuth = await parseFeedAuthHeader(authHeader);
-      if (nostrAuth.valid && nostrAuth.pubkey) {
-        ownerPubkey = nostrAuth.pubkey;
-        linkedAt = Date.now().toString();
+      if (!nostrAuth.valid || !nostrAuth.pubkey) {
+        return res.status(401).json({ error: `Your Nostr sign-in was not accepted (${nostrAuth.error || 'invalid event'}). The feed was not saved.` });
       }
+      ownerPubkey = nostrAuth.pubkey;
+      linkedAt = Date.now().toString();
     }
 
     // Check for an email session - if provided, set the email owner immediately
@@ -184,10 +189,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (emailSessionHeader) {
       const emailAuth = parseEmailAuthHeader(emailSessionHeader);
-      if (emailAuth.valid && emailAuth.emailHash) {
-        ownerEmailHash = emailAuth.emailHash;
-        emailLinkedAt = Date.now().toString();
+      if (!emailAuth.valid || !emailAuth.emailHash) {
+        return res.status(401).json({ error: 'Your email sign-in has ended. Sign in again, then save.' });
       }
+      ownerEmailHash = emailAuth.emailHash;
+      emailLinkedAt = Date.now().toString();
     }
 
     // Store feed XML in Vercel Blob.
@@ -205,6 +211,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       allowOverwrite: false
     });
 
+    // Store metadata separately (Vercel Blob doesn't support custom metadata), before
+    // anything slow: a feed without this record cannot be updated or created again.
+    // Never write it again after the notice below: this copy would replace what happened
+    // meanwhile (a linked account, a delete, another person's new feed). The Podcast Index
+    // id goes to the caller only, and the feed list looks it up.
+    try {
+      await put(metaPath, JSON.stringify({
+        editTokenHash,
+        createdAt: Date.now().toString(),
+        title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
+        ownerPubkey,
+        linkedAt,
+        ownerEmailHash,
+        emailLinkedAt,
+        ...(isDraft === true && { isDraft: true })
+      }), {
+        access: 'public',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true
+      });
+    } catch (error) {
+      // Take back what this request wrote, or the next try gets the 409 above. The record
+      // too: the store can hold it although the answer was lost. Both are ours, because
+      // the XML write above fails on a feed that exists.
+      await del([blob.url, metaPath]).catch(() => { /* the first error says more */ });
+      throw error;
+    }
+
     // Build stable URL
     const stableUrl = `${getBaseUrl()}/api/hosted/${feedId}.xml`;
 
@@ -217,24 +252,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ? null
       : await notifyPodcastIndex(stableUrl, { medium, register: !hasItunesBlock(xml) });
     const podcastIndexId = piResult ? piResult.podcastIndexId : undefined;
-
-    // Store metadata separately (Vercel Blob doesn't support custom metadata)
-    await put(`feeds/${feedId}.meta.json`, JSON.stringify({
-      editTokenHash,
-      createdAt: Date.now().toString(),
-      title: (typeof title === 'string' ? title : 'Untitled Feed').slice(0, 200),
-      ownerPubkey,
-      linkedAt,
-      ownerEmailHash,
-      emailLinkedAt,
-      podcastIndexId,
-      ...(isDraft === true && { isDraft: true })
-    }), {
-      access: 'public',
-      contentType: 'application/json',
-      addRandomSuffix: false,
-      allowOverwrite: true
-    });
 
     // Index the new feed to the email account so it appears in "My Feeds"
     if (ownerEmailHash) {

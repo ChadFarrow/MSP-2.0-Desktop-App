@@ -74,6 +74,27 @@ async function getMetadata(feedId: string): Promise<FeedMetadata | null> {
   return text ? JSON.parse(text) : null;
 }
 
+// Overwrite in place, never delete first: between a delete and the next write the feed
+// or its ownership record does not exist, and a save or a reader in that moment gets a
+// 404 or a 409. If the write then failed, the feed would have lost it for good.
+async function writeFeedXml(feedId: string, xml: string): Promise<void> {
+  await put(`feeds/${feedId}.xml`, xml, {
+    access: 'public',
+    contentType: 'application/rss+xml',
+    addRandomSuffix: false,
+    allowOverwrite: true
+  });
+}
+
+async function writeMetadata(feedId: string, metadata: FeedMetadata): Promise<void> {
+  await put(`feeds/${feedId}.meta.json`, JSON.stringify(metadata), {
+    access: 'public',
+    contentType: 'application/json',
+    addRandomSuffix: false,
+    allowOverwrite: true
+  });
+}
+
 // Helper to backup a feed and enforce retention (keep last 10)
 async function backupFeed(feedId: string, blobUrl: string): Promise<void> {
   const response = await fetch(blobUrl);
@@ -251,15 +272,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const currentBlob = currentBlobs.find(b => b.pathname === blobPath);
         if (currentBlob) {
           await backupFeed(feedId as string, currentBlob.url);
-          await del(currentBlob.url);
         }
 
         // Write the backup content as the current feed
-        await put(blobPath, backupXml, {
-          access: 'public',
-          contentType: 'application/rss+xml',
-          addRandomSuffix: false
-        });
+        await writeFeedXml(feedId as string, backupXml);
 
         res.setHeader('Access-Control-Allow-Origin', '*');
         return res.status(200).json({ success: true, restored: backup });
@@ -341,33 +357,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Save a backup copy of the current feed before overwriting
         await backupFeed(feedId as string, existingBlob.url);
 
-        // Delete old feed blob
-        await del(existingBlob.url);
-
         // Store updated feed content
-        await put(blobPath, xml, {
-          access: 'public',
-          contentType: 'application/rss+xml',
-          addRandomSuffix: false
-        });
-
-        // Update/create metadata blob
-        const metaPath = `feeds/${feedId}.meta.json`;
-        const { blobs: metaBlobs } = await list({ prefix: metaPath });
-        const existingMeta = metaBlobs.find(b => b.pathname === metaPath);
-        if (existingMeta) {
-          await del(existingMeta.url);
-        }
+        await writeFeedXml(feedId as string, xml);
 
         // Determine effective draft status:
         // If the request explicitly sets isDraft, use that; otherwise fall back to existing value
         const effectiveIsDraft = isDraft !== undefined ? (isDraft === true) : (existingIsDraft === true);
 
+        // The only write of the record in this request, and before the notice below, which
+        // can take over a minute. A write after it would put this copy back over what
+        // happened meanwhile: a new owner, a delete, another person's new feed. So a new
+        // Podcast Index id goes to the caller only, and the feed list looks it up.
+        await writeMetadata(feedId as string, {
+          editTokenHash: storedHash,
+          createdAt,
+          lastUpdated: Date.now().toString(),
+          title: (typeof title === 'string' ? title : existingTitle || 'Untitled Feed').slice(0, 200),
+          ownerPubkey,
+          linkedAt,
+          ownerEmailHash,
+          emailLinkedAt,
+          podcastIndexId: existingPodcastIndexId,
+          ...(effectiveIsDraft && { isDraft: true })
+        });
+
         // Notify Podcast Index and get PI ID (may update existing ID)
         // Skip PI/podping when in draft mode
         const stableUrl = `${getBaseUrl()}/api/hosted/${feedId}.xml`;
         const medium = extractPodcastMedium(xml);
-        let podcastIndexId: number | undefined;
+        let podcastIndexId = existingPodcastIndexId;
         let addResult: PodcastIndexAddResult | undefined;
         if (!effectiveIsDraft) {
           // A hidden feed (Listing) is pinged so directories re-read it and drop
@@ -377,26 +395,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // Only explain a failure when we ended up with no id at all — a feed that
           // was already registered keeps its existing id and needs no explanation.
           if (!podcastIndexId) addResult = piResult.addResult;
-        } else {
-          podcastIndexId = existingPodcastIndexId;
         }
-
-        await put(metaPath, JSON.stringify({
-          editTokenHash: storedHash,
-          createdAt,
-          lastUpdated: Date.now().toString(),
-          title: (typeof title === 'string' ? title : existingTitle || 'Untitled Feed').slice(0, 200),
-          ownerPubkey,
-          linkedAt,
-          ownerEmailHash,
-          emailLinkedAt,
-          podcastIndexId,
-          ...(effectiveIsDraft && { isDraft: true })
-        }), {
-          access: 'public',
-          contentType: 'application/json',
-          addRandomSuffix: false
-        });
 
         return res.status(200).json({
           success: true,
@@ -411,6 +410,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Claim an existing feed by linking an identity to it.
         // Requires the edit token (proves current ownership) PLUS the identity to attach:
         // either an email session (X-Email-Session) or a Nostr auth event (Authorization: Nostr).
+        // With the token and no identity it only says whether the token is right.
         const editToken = req.headers['x-edit-token'];
         const authHeader = req.headers['authorization'] as string | undefined;
         const emailSessionHeader = req.headers['x-email-session'] as string | undefined;
@@ -428,6 +428,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const providedHash = hashToken(editToken);
         if (!timingSafeEqualHex(metadata.editTokenHash, providedHash)) {
           return res.status(403).json({ error: 'Invalid edit token' });
+        }
+
+        // No identity: a check of the token alone, for a browser that restores its record
+        // of the feed. Nothing is written.
+        if (!authHeader && !emailSessionHeader) {
+          return res.status(200).json({ tokenValid: true, isDraft: metadata.isDraft === true });
         }
 
         // Determine which identity to attach. Email session takes precedence when present.
@@ -460,18 +466,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         // Update metadata with the new owner
-        const metaPath = `feeds/${feedId}.meta.json`;
-        const { blobs: metaBlobs } = await list({ prefix: metaPath });
-        const existingMeta = metaBlobs.find(b => b.pathname === metaPath);
-        if (existingMeta) {
-          await del(existingMeta.url);
-        }
-
-        await put(metaPath, JSON.stringify(updatedMeta), {
-          access: 'public',
-          contentType: 'application/json',
-          addRandomSuffix: false
-        });
+        await writeMetadata(feedId as string, updatedMeta);
 
         return res.status(200).json({ success: true, ...responseExtra });
       }

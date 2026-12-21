@@ -1,13 +1,33 @@
 // Frontend client for email magic-link auth (the non-Nostr feed-ownership path).
 import { emailSessionStorage, type EmailSessionInfo } from './storage';
 
-/** Current stored session, or null. */
+/**
+ * When the session's JWT ends, in ms, or null when it does not say. The server checks
+ * the signature and the end; this only reads the date.
+ */
+function sessionEndsAt(session: string): number | null {
+  try {
+    const payload = session.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const exp: unknown = JSON.parse(atob(payload)).exp;
+    return typeof exp === 'number' ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Current stored session, or null. One that has ended counts as signed out, so the
+ * app asks for a new sign-in and does not promise an owner the server will refuse.
+ */
 export function getEmailSession(): EmailSessionInfo | null {
-  return emailSessionStorage.load();
+  const info = emailSessionStorage.load();
+  if (!info?.session) return null;
+  const endsAt = sessionEndsAt(info.session);
+  return endsAt !== null && endsAt <= Date.now() ? null : info;
 }
 
 export function isEmailLoggedIn(): boolean {
-  return Boolean(emailSessionStorage.load()?.session);
+  return getEmailSession() !== null;
 }
 
 export function setEmailSession(info: EmailSessionInfo): void {
@@ -20,7 +40,7 @@ export function clearEmailSession(): void {
 
 /** Merge the X-Email-Session header into a headers object when logged in. */
 export function withEmailAuth(headers: Record<string, string> = {}): Record<string, string> {
-  const session = emailSessionStorage.load()?.session;
+  const session = getEmailSession()?.session;
   return session ? { ...headers, 'X-Email-Session': `Bearer ${session}` } : headers;
 }
 
