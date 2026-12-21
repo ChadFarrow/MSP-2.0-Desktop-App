@@ -20,8 +20,9 @@ export interface RemoteItemTitles {
 export async function lookupRemoteItem(feedGuid: string, itemGuid: string): Promise<RemoteItemTitles | null> {
   const headers = getAuthHeaders();
   if (!headers) return null;
-  const url = `${PI_BASE}/episodes/byguid?guid=${encodeURIComponent(itemGuid)}&podcastguid=${encodeURIComponent(feedGuid)}`;
   try {
+    // Inside the try: encodeURIComponent throws on half of a character pair.
+    const url = `${PI_BASE}/episodes/byguid?guid=${encodeURIComponent(itemGuid)}&podcastguid=${encodeURIComponent(feedGuid)}`;
     const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return null;
     const body = await response.json() as { episode?: { title?: unknown; feedTitle?: unknown } };
