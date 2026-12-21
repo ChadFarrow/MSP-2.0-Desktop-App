@@ -8,7 +8,7 @@ import {
   DEFAULT_RELAYS,
   MUSIC_RELAYS,
   connectRelay,
-  collectEvents,
+  requestEvents,
   publishEventToRelays
 } from './nostrRelay';
 import { hasSigner, signEventWithTimeout, getPublicKeyWithTimeout } from './nostrSigner';
@@ -59,16 +59,11 @@ export async function fetchNostrProfile(
         // stall the whole fetch — and the identity card — until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [0],
             authors: [pubkey],
             limit: 1
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId, 3000);
-          return events;
+          }, 3000);
         } finally {
           ws.close();
         }
@@ -232,15 +227,10 @@ export async function loadAlbumsFromNostr(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [RSS_FEED_KIND],
             authors: [pubkey]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
@@ -313,16 +303,11 @@ export async function loadAlbumByDTag(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [RSS_FEED_KIND],
             authors: [pubkey],
             '#d': [dTag]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
@@ -408,15 +393,10 @@ export async function fetchNostrMusicTracks(
         // would stall the whole fan-out read until it gives up.
         const ws = await connectRelay(relayUrl, 3000, 1);
         try {
-          const subId = Math.random().toString(36).substring(7);
-          const filter = {
+          return await requestEvents(ws, {
             kinds: [MUSIC_TRACK_KIND],
             authors: [pubkey]
-          };
-
-          ws.send(JSON.stringify(['REQ', subId, filter]));
-          const events = await collectEvents(ws, subId);
-          return events;
+          });
         } finally {
           ws.close();
         }
