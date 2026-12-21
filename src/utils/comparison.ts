@@ -22,11 +22,15 @@ export function areValueBlocksEqual(a: ValueBlock, b: ValueBlock): boolean {
 
 /**
  * Compare two value blocks by index for strict equality
- * Checks name, address, split, type and fee in order, plus any carried-through
- * children (<podcast:valueTimeSplit>). The parser uses this to decide whether an
- * item's block overrides the channel's; a block differing only by its time splits
- * must count as different, or the generator writes the channel block and the
- * splits are lost.
+ * Checks name, address, split, type, customKey, customValue and fee in order, plus
+ * any carried-through children (<podcast:valueTimeSplit>). The parser uses this to
+ * decide whether an item's block overrides the channel's; whatever is left out here
+ * is replaced by the channel's on save. customKey/customValue are part of who gets
+ * paid: wallets hosted on one node share its address.
+ *
+ * `suggested` is left out on purpose. It names an amount, not a payee, and counting
+ * it would detach the item from the channel block, so a later edit of the album's
+ * payees would not reach that track.
  */
 export function areValueBlocksStrictEqual(a: ValueBlock, b: ValueBlock): boolean {
   if (a.recipients.length !== b.recipients.length) return false;
@@ -35,7 +39,9 @@ export function areValueBlocksStrictEqual(a: ValueBlock, b: ValueBlock): boolean
     const ra = a.recipients[i];
     const rb = b.recipients[i];
     if (ra.name !== rb.name || ra.address !== rb.address ||
-        ra.split !== rb.split || ra.type !== rb.type || !!ra.fee !== !!rb.fee) {
+        ra.split !== rb.split || ra.type !== rb.type || !!ra.fee !== !!rb.fee ||
+        (ra.customKey || '') !== (rb.customKey || '') ||
+        (ra.customValue || '') !== (rb.customValue || '')) {
       return false;
     }
   }

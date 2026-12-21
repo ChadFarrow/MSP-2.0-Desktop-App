@@ -134,7 +134,7 @@ export const emptyFeedCheck = (runSeq = 0): FeedCheckState => ({
 });
 
 // Initial state - try to load from localStorage first
-const initialState: FeedState = {
+export const initialState: FeedState = {
   feedType: feedTypeStorage.load(),
   album: albumStorage.load() || createEmptyAlbum(),
   videoFeed: videoStorage.load() || null,
@@ -301,7 +301,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         !isCommunitySupport(newRecipient) &&
         !hasUserRecipients(currentRecipients);
       const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
         : [...filteredRecipients, newRecipient];
       return updateActiveFeed(state, {
         ...activeAlbum,
@@ -323,7 +323,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
       const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
       const withSupport = shouldAddSupport
-        ? [...updatedRecipients, ...createSupportRecipients()]
+        ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
         : updatedRecipients;
       const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.index, updatedRecipient);
       return updateActiveFeed(state, {
@@ -636,7 +636,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
           !isCommunitySupport(newRecipient) &&
           !hasUserRecipients(currentRecipients);
         const newRecipients = shouldAddSupport
-          ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+          ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
           : [...filteredRecipients, newRecipient];
         tracks[action.payload.trackIndex] = {
           ...track,
@@ -663,7 +663,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
         const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
         const withSupport = shouldAddSupport
-          ? [...updatedRecipients, ...createSupportRecipients()]
+          ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
           : updatedRecipients;
         const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.recipientIndex, updatedRecipient);
         tracks[action.payload.trackIndex] = {
@@ -822,7 +822,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
         !isCommunitySupport(newRecipient) &&
         !hasUserRecipients(currentRecipients);
       const newRecipients = shouldAddSupport
-        ? [...filteredRecipients, newRecipient, ...createSupportRecipients()]
+        ? [...filteredRecipients, newRecipient, ...createSupportRecipients(filteredRecipients)]
         : [...filteredRecipients, newRecipient];
       return {
         ...state,
@@ -849,7 +849,7 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       const nowHasUserRecipients = hasUserRecipients(updatedRecipients);
       const shouldAddSupport = !hadUserRecipients && nowHasUserRecipients;
       const withSupport = shouldAddSupport
-        ? [...updatedRecipients, ...createSupportRecipients()]
+        ? [...updatedRecipients, ...createSupportRecipients(updatedRecipients)]
         : updatedRecipients;
       const finalRecipients = applyUpdateSplitRules(withSupport, action.payload.index, updatedRecipient);
       return {

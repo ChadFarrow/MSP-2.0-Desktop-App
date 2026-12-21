@@ -498,10 +498,14 @@ export const COMMUNITY_SUPPORT_RECIPIENTS = [
   { name: 'Podcastindex.org', address: 'podcastindex@getalby.com' },
 ];
 
-export const createSupportRecipients = (): ValueRecipient[] => [
-  { name: MSP_SUPPORT_RECIPIENT.name, address: MSP_SUPPORT_RECIPIENT.address, split: 1, type: 'lnaddress' },
-  { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' },
-];
+// The support splits that join a value block with its first personal payee. None when
+// `existing` already has one: that payee was cleared or removed and is being entered
+// again, and a second set would double the support share.
+export const createSupportRecipients = (existing: ValueRecipient[] = []): ValueRecipient[] =>
+  existing.some(isCommunitySupport) ? [] : [
+    { name: MSP_SUPPORT_RECIPIENT.name, address: MSP_SUPPORT_RECIPIENT.address, split: 1, type: 'lnaddress' },
+    { name: 'Podcastindex.org', address: 'podcastindex@getalby.com', split: 1, type: 'lnaddress' },
+  ];
 
 // Legacy MSP 1.0 support node. Feeds created by the original musicsideproject.com
 // paid this Lightning *node* pubkey; on import we migrate it to the MSP 2.0

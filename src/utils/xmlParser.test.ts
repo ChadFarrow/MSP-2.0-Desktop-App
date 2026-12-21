@@ -1029,3 +1029,41 @@ describe('a <podcast:pinned> with both guid and itemGuid', () => {
     expect(guidOnly.tracks.map(t => !!t.pinned)).toEqual([false, true]);
   });
 });
+
+describe('item value blocks that differ from the channel block', () => {
+  const recipient = (attrs: string) =>
+    `<podcast:valueRecipient name="Artist" address="02${'ab'.repeat(32)}" split="100" type="node" ${attrs}/>`;
+  const feed = (channelAttrs: string, itemAttrs: string, itemSuggested = '0.00005') => `<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:podcast="https://podcastindex.org/namespace/1.0" version="2.0"><channel>
+  <title>Payees</title><podcast:medium>music</podcast:medium>
+  <podcast:value type="lightning" method="keysend" suggested="0.00005">${recipient(channelAttrs)}</podcast:value>
+  <item><title>Track 1</title><guid isPermaLink="false">t1</guid>
+    <enclosure url="https://example.com/t1.mp3" length="1" type="audio/mpeg"/>
+    <podcast:value type="lightning" method="keysend" suggested="${itemSuggested}">${recipient(itemAttrs)}</podcast:value>
+  </item>
+</channel></rss>`;
+  const savedItem = (xml: string) => {
+    const out = generateRssFeed(parseRssFeed(xml));
+    return out.slice(out.indexOf('<item>'), out.indexOf('</item>'));
+  };
+
+  // Wallets hosted on one node share its address: customKey and customValue say
+  // whose they are, so a difference there is another payee.
+  it('keeps a customValue of its own', () => {
+    const item = savedItem(feed('customKey="696969" customValue="album-wallet"', 'customKey="696969" customValue="song-wallet"'));
+    expect(item).toContain('customValue="song-wallet"');
+    expect(item).not.toContain('album-wallet');
+  });
+
+  it('keeps a customKey of its own', () => {
+    const item = savedItem(feed('customKey="696969" customValue="w"', 'customKey="112111100" customValue="w"'));
+    expect(item).toContain('customKey="112111100"');
+  });
+
+  it('is not an override when both blocks pay the same, or differ only by the suggested amount', () => {
+    const same = 'customKey="696969" customValue="w"';
+    expect(parseRssFeed(feed(same, same)).tracks[0].overrideValue).toBe(false);
+    expect(parseRssFeed(feed('', 'customKey="" customValue=""')).tracks[0].overrideValue).toBe(false);
+    expect(parseRssFeed(feed(same, same, '0.0001')).tracks[0].overrideValue).toBe(false);
+  });
+});
