@@ -86,8 +86,9 @@ export async function verifyFeedUrl(url: string): Promise<VerifyFeedUrlResult> {
 
 /* -------------------------------------------------------------------------- */
 /* The server-side half: /api/pubnotify, /api/pisubmit and /api/podping run the */
-/* same check inline and refuse a confirmed block, because the advisory above   */
-/* only covers the URL fields a user types into — not the automatic submits.    */
+/* same check inline and refuse a host that blocks us or a feed that is not     */
+/* there, because the advisory above only covers the URL fields a user types    */
+/* into — not the automatic submits, or a program that calls the endpoints.     */
 /* -------------------------------------------------------------------------- */
 
 /**
@@ -112,11 +113,8 @@ export interface GuardRefusal {
 export function isGuardRefusal(body: unknown): body is GuardRefusal {
   if (!body || typeof body !== 'object') return false;
   const candidate = body as Partial<GuardRefusal>;
-  return (
-    typeof candidate.error === 'string' &&
-    !!candidate.reachability &&
-    candidate.reachability.reason === 'blocked'
-  );
+  const reason = candidate.reachability?.reason;
+  return typeof candidate.error === 'string' && (reason === 'blocked' || reason === 'not-found');
 }
 
 /**

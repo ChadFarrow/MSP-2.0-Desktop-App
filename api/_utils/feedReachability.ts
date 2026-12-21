@@ -5,6 +5,10 @@
 // registered, permanently blank, never indexed. MSP said "✅ Submitted!" every
 // time, because from MSP's side nothing had failed.
 //
+// A feed that is not at its address (404/410) gives the same blank entry, and a
+// podping that sends every indexer to nothing. The advisory check warns a person
+// about it, but a program that calls the endpoints never sees that warning.
+//
 // The advisory check in src/utils/verifyFeedUrl.ts warns next to the six URL
 // fields a user can type into. This guard covers the submit paths themselves,
 // including the automatic ones (post-hosting pings, the nsite follow-up,
@@ -17,7 +21,7 @@ export interface GuardReachability {
   ok: false;
   status: number | null;
   looksLikeFeed: boolean;
-  reason: 'blocked';
+  reason: 'blocked' | 'not-found';
 }
 
 export interface GuardRefusal {
@@ -69,9 +73,10 @@ const PROBE_BUDGET = { limit: 60, windowMs: 3600_000 };
 /**
  * Returns a refusal to send back as HTTP 400, or null to let the submit proceed.
  *
- * Refuses ONLY on a confirmed block (401/403/429). Timeouts, DNS failures, 5xx
- * and HTML-instead-of-RSS all fail open — the probe being wrong, or Vercel's
- * egress being unhappy, must never stop someone submitting a feed that is fine.
+ * Refuses ONLY on a confirmed block (401/403/429) or a confirmed absence (404/410
+ * to both probes). Timeouts, DNS failures, 5xx and HTML-instead-of-RSS all fail
+ * open — the probe being wrong, or Vercel's egress being unhappy, must never stop
+ * someone submitting a feed that is fine.
  */
 export async function guardFeedSubmission(
   url: string,
@@ -86,18 +91,22 @@ export async function guardFeedSubmission(
 
   const { verdict, outcome } = await probeFeedUrl(url, { timeoutMs: GUARD_TIMEOUT_MS });
 
-  if (verdict !== 'blocked') return null;
+  if (verdict !== 'blocked' && verdict !== 'not-found') return null;
 
   return {
     error:
-      `This feed can't be reached — your host returned ${outcome.status ?? 'an error'} to our crawler. ` +
-      `Podcast Index would be blocked the same way, so submitting now would register a feed that never indexes. ` +
-      `Check your bot protection (Cloudflare: Security → Bots) or firewall rules, then try again.`,
+      verdict === 'not-found'
+        ? `There is no feed at this address — the host returned ${outcome.status}. ` +
+          `Podcast Index and podcast apps would find nothing there either, so nothing was sent. ` +
+          `Check the address and that the file is uploaded, then try again.`
+        : `This feed can't be reached — your host returned ${outcome.status ?? 'an error'} to our crawler. ` +
+          `Podcast Index would be blocked the same way, so submitting now would register a feed that never indexes. ` +
+          `Check your bot protection (Cloudflare: Security → Bots) or firewall rules, then try again.`,
     reachability: {
       ok: false,
       status: outcome.status ?? null,
       looksLikeFeed: Boolean(outcome.looksLikeFeed),
-      reason: 'blocked'
+      reason: verdict
     }
   };
 }
