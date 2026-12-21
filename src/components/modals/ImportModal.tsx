@@ -26,6 +26,7 @@ interface HostedFeedListItem {
   lastUpdated?: string;
   ownerPubkey?: string;
   ownerEmailHash?: string;
+  isDraft?: boolean;
 }
 
 interface ImportModalProps {
@@ -269,7 +270,8 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
         feedId: feed.feedId,
         editToken: '', // No token needed - owned via linked identity
         createdAt: Date.now(),
-        lastUpdated: Date.now()
+        lastUpdated: Date.now(),
+        ...(feed.isDraft && { isDraft: true })
       };
       if (feed.ownerPubkey) {
         newInfo.ownerPubkey = feed.ownerPubkey;

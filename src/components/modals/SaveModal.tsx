@@ -27,6 +27,7 @@ import {
   type PodcastIndexAddResult
 } from '../../utils/hostedFeed';
 import { createOrClaimHostedFeed, type HostedOwner } from '../../utils/claimHostedFeed';
+import { linkHostedFeed } from '../../utils/linkHostedFeed';
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
 import { getEmailSession, isEmailLoggedIn } from '../../utils/emailSession';
 import { EmailLoginModal } from '../auth/EmailLoginModal';
@@ -141,6 +142,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   // modal can say whether the feed actually got registered instead of going quiet.
   const [published, setPublished] = useState<PublishedResult | null>(null);
   const [isDraft, setIsDraft] = useState(false);
+  // The person changed the draft box here. Until then an update doesn't send the box: this
+  // browser may not know that the feed is a draft, and the server keeps the state it has.
+  const [draftChosen, setDraftChosen] = useState(false);
   const nsiteSiteId = defaultSiteId(currentFeedGuid);
   const [nsiteUrl, setNsiteUrl] = useState<string | null>(null);
   const [nsiteBlossomUrl, setNsiteBlossomUrl] = useState<string | null>(null);
@@ -349,6 +353,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         saveHostedFeedInfo(currentFeedGuid, pending);
         pendingHostedStorage.clear();
         setHostedInfo(pending);
+        setIsDraft(pending.isDraft === true);
         setHostedUrl(buildHostedUrl(pending.feedId));
         return;
       } else {
@@ -368,6 +373,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       } else {
         // Legacy feed with mismatched ID - keep it to update both URLs on save
         setLegacyHostedInfo(info);
+        setIsDraft(info.isDraft === true);
         // Show the correct URL (podcastGuid) as the primary
         setHostedUrl(buildHostedUrl(currentFeedGuid));
       }
@@ -385,24 +391,21 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setMessage(null);
 
     try {
-      // Try to update the feed with the provided credentials to verify they work
-      const xml = generateCurrentFeedXml();
-      await updateHostedFeed(restoreFeedId.trim(), restoreToken.trim(), xml, currentFeedTitle);
-
-      // Credentials work - save them
-      const newInfo: HostedFeedInfo = {
-        feedId: restoreFeedId.trim(),
-        editToken: restoreToken.trim(),
-        createdAt: Date.now(),
-        lastUpdated: Date.now()
-      };
+      const newInfo = await linkHostedFeed(restoreFeedId, restoreToken.trim(), currentFeedGuid);
       saveHostedFeedInfo(currentFeedGuid, newInfo);
-      setHostedInfo(newInfo);
-      setHostedUrl(buildHostedUrl(restoreFeedId.trim()));
+      if (newInfo.feedId === currentFeedGuid) setHostedInfo(newInfo);
+      else setLegacyHostedInfo(newInfo);
+      // A box that the person ticked stays ticked. Else it shows what MSP says, and the
+      // next upload doesn't send it: the draft state can be unknown here.
+      if (!(draftChosen && isDraft)) {
+        setIsDraft(newInfo.isDraft === true);
+        setDraftChosen(false);
+      }
+      setHostedUrl(buildHostedUrl(currentFeedGuid));
       setShowRestore(false);
       setRestoreFeedId('');
       setRestoreToken('');
-      setMessage({ type: 'success', text: 'Feed restored and updated!' });
+      setMessage({ type: 'success', text: 'Credentials linked. The feed on MSP is unchanged: upload to send what is in the editor.' });
     } catch (err) {
       setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Invalid credentials' });
     } finally {
@@ -654,7 +657,24 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           break;
         }
         case 'hosted': {
+          // Hosting requires being signed in; the edit token alone no longer authorizes a
+          // save here. Asked at the press, because an email session can end while the
+          // dialog is open, and the feed would then be saved without its owner.
+          const nostrAvailable = isLoggedIn && !!nostrState.user?.pubkey;
+          const emailAvailable = isEmailLoggedIn();
+          if (!nostrAvailable && !emailAvailable) {
+            setMessage({ type: 'error', text: 'Sign in with email or Nostr to save your hosted feed.' });
+            setLoading(false);
+            return;
+          }
+
           const hostedXml = generateCurrentFeedXml();
+          const draftToSend = draftChosen ? isDraft : undefined;
+          // What the server did with the feed is what the dialog shows from here on.
+          const showDraftState = (saved: { isDraft?: boolean }) => {
+            setIsDraft(saved.isDraft === true);
+            setDraftChosen(false);
+          };
 
           // If there's a legacy feed with mismatched feedId, update it first
           if (legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid) {
@@ -667,16 +687,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           }
 
           if (hostedInfo) {
-            // Saving changes to an existing hosted feed now requires being signed in.
-            // The edit token alone no longer authorizes an update here.
-            const nostrAvailable = isLoggedIn && !!nostrState.user?.pubkey;
-            const emailAvailable = isEmailLoggedIn();
-            if (!nostrAvailable && !emailAvailable) {
-              setMessage({ type: 'error', text: 'Sign in with email or Nostr to save changes to your hosted feed.' });
-              setLoading(false);
-              return;
-            }
-
             // Pick the update path by which identity actually OWNS the feed
             // (matching the server's auth ladder) — a feed claimed by email must
             // update via the email session even if the user is also Nostr-logged-in,
@@ -706,8 +716,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             let updateResult;
             try {
               updateResult = useNostr
-                ? await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, isDraft)
-                : await updateHostedFeedWithEmail(hostedInfo.feedId, hostedXml, currentFeedTitle, isDraft);
+                ? await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, draftToSend)
+                : await updateHostedFeedWithEmail(hostedInfo.feedId, hostedXml, currentFeedTitle, draftToSend);
             } catch (updateErr) {
               // The account-owned path can fail while a valid edit token is in hand:
               // the auto-claim above failed (signer rejected, network blip), the feed
@@ -716,7 +726,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               // so a legitimate token holder can always save.
               if (!hostedInfo.editToken) throw updateErr;
               console.warn('Account-owned update failed, retrying with edit token:', updateErr);
-              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, isDraft);
+              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, draftToSend);
             }
             const updatedInfo: HostedFeedInfo = {
               ...hostedInfo,
@@ -728,12 +738,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             };
             saveHostedFeedInfo(currentFeedGuid, updatedInfo);
             setHostedInfo(updatedInfo);
+            showDraftState(updateResult);
             recordPublished({
-              isDraft: !!isDraft,
+              isDraft: !!updateResult.isDraft,
               podcastIndexId: updateResult.podcastIndexId,
               addResult: updateResult.addResult
             });
-            setMessage({ type: 'success', text: isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
+            setMessage({ type: 'success', text: updateResult.isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
           } else if (pendingToken || legacyHostedInfo) {
             // Create new feed at correct URL - use Nostr auth if user opted in
             // Use legacy token if available, otherwise use pending token
@@ -760,8 +771,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   : createHostedFeed(hostedXml, currentFeedTitle, currentFeedGuid, tokenToUse, isDraft),
               owners,
               update: (owner) => owner === 'nostr'
-                ? updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, isDraft)
-                : updateHostedFeedWithEmail(currentFeedGuid, hostedXml, currentFeedTitle, isDraft)
+                ? updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, draftToSend)
+                : updateHostedFeedWithEmail(currentFeedGuid, hostedXml, currentFeedTitle, draftToSend)
             });
 
             if (outcome.kind === 'claimed') {
@@ -785,12 +796,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setHostedUrl(buildHostedUrl(currentFeedGuid));
               setPendingToken(null);
               setLegacyHostedInfo(null);
+              showDraftState(updateResult);
               recordPublished({
-                isDraft: !!isDraft,
+                isDraft: !!updateResult.isDraft,
                 podcastIndexId: updateResult.podcastIndexId,
                 addResult: updateResult.addResult
               });
-              setMessage({ type: 'success', text: isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
+              setMessage({ type: 'success', text: updateResult.isDraft ? 'Feed updated as draft!' : 'Feed updated!' });
               break;
             }
 
@@ -1378,8 +1390,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 <input
                   type="checkbox"
                   checked={isDraft}
+                  disabled={restoreLoading}
                   // Changing draft mode changes what an upload would do, so offer it again.
-                  onChange={(e) => { setIsDraft(e.target.checked); setPublished(null); }}
+                  onChange={(e) => { setIsDraft(e.target.checked); setDraftChosen(true); setPublished(null); }}
                   style={{ width: '16px', height: '16px' }}
                 />
                 <span>Draft mode — host feed without notifying Podcast Index or sending podping</span>
@@ -1754,7 +1767,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                         </button>
                       </div>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '8px' }}>
-                        <strong>Link Credentials</strong>: Links credentials without changing current content<br />
+                        <strong>Link Credentials</strong>: Links this feed to its copy on MSP. Changes neither of them<br />
                         <strong>Import & Link</strong>: Fetches feed content and loads it into the editor
                       </p>
                     </div>

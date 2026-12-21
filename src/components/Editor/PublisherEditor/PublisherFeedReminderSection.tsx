@@ -5,14 +5,8 @@ import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../util
 import { Section } from '../../Section';
 import { generatePublisherRssFeed, downloadXml } from '../../../utils/xmlGenerator';
 import { safeFileName, toFileNamePart } from '../../../utils/downloadName';
-import {
-  createHostedFeed,
-  createHostedFeedWithNostr,
-  buildHostedUrl,
-  generateEditToken,
-  saveHostedFeedInfo,
-  getHostedFeedInfo
-} from '../../../utils/hostedFeed';
+import { buildHostedUrl, getHostedFeedInfo } from '../../../utils/hostedFeed';
+import { createFeedAsSignedIn } from '../../../utils/publisherPublish';
 import { hasSigner, checkSignerConnection } from '../../../utils/nostrSigner';
 import { useNostr } from '../../../store/nostrStore';
 
@@ -62,10 +56,9 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
     try {
       const xml = generatePublisherRssFeed({ ...publisherFeed, lastBuildDate: new Date().toUTCString() });
       const title = publisherFeed.title || 'Publisher Feed';
-      const editToken = generateEditToken();
-      const shouldLinkNostr = nostrState.isLoggedIn && nostrState.user?.pubkey && hasSigner();
+      const nostrPubkey = nostrState.isLoggedIn ? nostrState.user?.pubkey : undefined;
 
-      if (shouldLinkNostr) {
+      if (nostrPubkey && hasSigner()) {
         const health = await checkSignerConnection();
         if (!health.connected) {
           setResult({ success: false, message: health.error ?? 'Nostr signer is not connected.' });
@@ -74,28 +67,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
         }
       }
 
-      let response;
-      if (shouldLinkNostr) {
-        response = await createHostedFeedWithNostr(xml, title, podcastGuid, editToken);
-        saveHostedFeedInfo(podcastGuid, {
-          feedId: response.feedId,
-          editToken,
-          createdAt: Date.now(),
-          lastUpdated: Date.now(),
-          ownerPubkey: nostrState.user?.pubkey,
-          linkedAt: Date.now()
-        });
-      } else {
-        response = await createHostedFeed(xml, title, podcastGuid, editToken);
-        saveHostedFeedInfo(podcastGuid, {
-          feedId: response.feedId,
-          editToken,
-          createdAt: Date.now(),
-          lastUpdated: Date.now()
-        });
-      }
-
-      const feedUrl = response.url;
+      const { url: feedUrl } = await createFeedAsSignedIn(xml, title, podcastGuid, nostrPubkey);
 
       // Auto-submit to Podcast Index. feedUrl came back from createHostedFeed, so
       // it's MSP-hosted and the reachability guard skips it — no refusal to handle.

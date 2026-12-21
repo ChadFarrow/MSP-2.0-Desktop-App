@@ -21,7 +21,7 @@ vi.mock('./hostedFeed', async (importOriginal) => ({
   updateHostedFeedWithEmail: vi.fn(),
 }));
 
-import { publishPublisherFeed } from './publisherPublish';
+import { createFeedAsSignedIn, publishPublisherFeed } from './publisherPublish';
 import { FEED_EXISTS_NOT_OWNED } from './claimHostedFeed';
 import { createEmptyPublisherFeed } from '../types/feed';
 import {
@@ -90,6 +90,38 @@ describe('publishing a new publisher feed', () => {
     expect(createHostedFeed).toHaveBeenCalledOnce();
     expect(saved()).not.toHaveProperty('ownerPubkey');
     expect(saved()).not.toHaveProperty('ownerEmailHash');
+  });
+});
+
+describe('createFeedAsSignedIn (Host on MSP in the publisher editor)', () => {
+  const host = (nostrPubkey?: string) => createFeedAsSignedIn('<rss/>', 'Label', GUID, nostrPubkey);
+
+  it('makes the signed-in email account the owner', async () => {
+    signedIn('email');
+    expect(await host()).toMatchObject({ url: 'https://musicsideproject.com/new' });
+    expect(createHostedFeedWithEmail).toHaveBeenCalledWith('<rss/>', 'Label', GUID, saved()?.editToken);
+    expect(saved()).toMatchObject({ feedId: GUID, ownerEmailHash: 'email-hash' });
+  });
+
+  it('prefers the Nostr identity, and needs its signer', async () => {
+    signedIn('nostr', 'email');
+    await host('pubkey');
+    expect(saved()).toMatchObject({ ownerPubkey: 'pubkey' });
+    signedIn('email');
+    await host('pubkey');
+    expect(saved()).toMatchObject({ ownerEmailHash: 'email-hash' });
+    expect(saved()).not.toHaveProperty('ownerPubkey');
+  });
+
+  it('keeps the edit token when nobody is signed in, and records nothing when the create fails', async () => {
+    signedIn();
+    await host();
+    expect(createHostedFeed).toHaveBeenCalledWith('<rss/>', 'Label', GUID, saved()?.editToken);
+    expect(saved()?.editToken).toMatch(/.{20,}/);
+    vi.mocked(saveHostedFeedInfo).mockClear();
+    vi.mocked(createHostedFeed).mockRejectedValue(new HostedFeedError('Failed to create feed', 500));
+    await expect(host()).rejects.toThrow('Failed to create feed');
+    expect(saveHostedFeedInfo).not.toHaveBeenCalled();
   });
 });
 

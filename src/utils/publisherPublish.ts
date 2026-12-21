@@ -143,6 +143,31 @@ const ownerRecord = (owner: HostedOwner | null, nostrPubkey?: string): Partial<H
   return {};
 };
 
+// Who a new feed belongs to: the signed-in identity. Null: nobody is signed in, and the edit
+// token is the only way in.
+const newFeedOwner = (nostrPubkey?: string): HostedOwner | null =>
+  nostrPubkey && hasSigner() ? 'nostr' : isEmailLoggedIn() ? 'email' : null;
+
+const createAs = (owner: HostedOwner | null) =>
+  owner === 'nostr' ? createHostedFeedWithNostr
+    : owner === 'email' ? createHostedFeedWithEmail
+      : createHostedFeed;
+
+/** Create a feed on MSP that belongs to the signed-in identity, and record that in this browser. */
+export async function createFeedAsSignedIn(xml: string, title: string, podcastGuid: string, nostrPubkey?: string) {
+  const owner = newFeedOwner(nostrPubkey);
+  const editToken = generateEditToken();
+  const created = await createAs(owner)(xml, title, podcastGuid, editToken);
+  saveHostedFeedInfo(podcastGuid, {
+    feedId: created.feedId,
+    editToken,
+    createdAt: Date.now(),
+    lastUpdated: Date.now(),
+    ...ownerRecord(owner, nostrPubkey)
+  });
+  return created;
+}
+
 // Check if a catalog feed needs to be hosted (no credentials or feed doesn't exist)
 function needsHosting(item: RemoteItem): boolean {
   // If no feedGuid, can't host
@@ -570,15 +595,10 @@ export async function publishPublisherFeed(
       // Create new feed, owned by the signed-in identity when there is one. When it is
       // on MSP already (saved from another browser), save it as that owner.
       const editToken = generateEditToken();
-      const newOwner: HostedOwner | null =
-        linkNostr && nostrPubkey && hasSigner() ? 'nostr' : isEmailLoggedIn() ? 'email' : null;
-      const create =
-        newOwner === 'nostr' ? createHostedFeedWithNostr
-          : newOwner === 'email' ? createHostedFeedWithEmail
-            : createHostedFeed;
+      const newOwner = newFeedOwner(linkNostr ? nostrPubkey : undefined);
 
       const outcome = await createOrClaimHostedFeed({
-        create: () => create(xml, title, podcastGuid, editToken),
+        create: () => createAs(newOwner)(xml, title, podcastGuid, editToken),
         owners: signedInOwners(),
         update: owner => updateAsOwner(owner, podcastGuid, xml, title)
       });
