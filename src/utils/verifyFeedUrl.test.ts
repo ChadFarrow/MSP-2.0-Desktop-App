@@ -102,17 +102,26 @@ describe('isGuardRefusal', () => {
     ).toBe(true);
   });
 
+  it('recognises a refusal of a feed that is not at its address', () => {
+    expect(
+      isGuardRefusal({
+        error: 'There is no feed at this address — the host returned 404.',
+        reachability: { ok: false, status: 404, looksLikeFeed: false, reason: 'not-found' }
+      })
+    ).toBe(true);
+  });
+
   it('rejects an ordinary error body so normal error handling still runs', () => {
     expect(isGuardRefusal({ error: 'Invalid URL format' })).toBe(false);
     expect(isGuardRefusal(undefined)).toBe(false);
     expect(isGuardRefusal('blocked')).toBe(false);
   });
 
-  it('rejects a reachability verdict that is not a block', () => {
+  it('rejects a reachability verdict that the guard never refuses on', () => {
     expect(
       isGuardRefusal({
         error: 'something else',
-        reachability: { ok: false, status: 404, looksLikeFeed: false, reason: 'not-found' }
+        reachability: { ok: false, status: 503, looksLikeFeed: false, reason: 'server-error' }
       })
     ).toBe(false);
   });

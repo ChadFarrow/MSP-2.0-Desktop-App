@@ -153,7 +153,7 @@ api/
 │   ├── emailAuth.ts                # Email session JWTs + email hashing
 │   ├── feedHydrate.ts              # Shared hosted-feed hydration
 │   ├── feedProbe.ts                # Shared feed reachability probe
-│   ├── feedReachability.ts         # Submit guard (refuses blocked feeds)
+│   ├── feedReachability.ts         # Submit guard (refuses blocked or missing feeds)
 │   ├── feedUtils.ts                # Shared feed utilities (PI + Podping)
 │   ├── podcastIndex.ts             # Podcast Index auth headers
 │   ├── rateLimiter.ts              # In-memory IP rate limiter

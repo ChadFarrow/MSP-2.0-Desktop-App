@@ -106,9 +106,36 @@ describe('guardFeedSubmission', () => {
     expect(await guardFeedSubmission(FEED_URL)).toBeNull();
   });
 
-  it('fails open on a 404 — a wrong URL is the user’s to fix, not ours to block', async () => {
+  it('refuses a feed that is not at its address, and says so', async () => {
+    for (const status of [404, 410]) {
+      serveAll(() => textResponse('Not Found', { status }));
+
+      const refusal = await guardFeedSubmission(FEED_URL);
+
+      expect(refusal?.reachability).toEqual({ ok: false, status, looksLikeFeed: false, reason: 'not-found' });
+      expect(refusal?.error).toContain(`no feed at this address — the host returned ${status}.`);
+      expect(refusal?.error).not.toMatch(/bot protection/i);
+    }
+  });
+
+  it('lets a missing feed through when the caller forces the submit', async () => {
     serveAll(() => textResponse('Not Found', { status: 404 }));
-    expect(await guardFeedSubmission(FEED_URL)).toBeNull();
+    expect(await guardFeedSubmission(FEED_URL, { force: true })).toBeNull();
+  });
+
+  // The two probes run side by side; only the ranged one sends a Range header.
+  it.each([
+    ['the feed', () => textResponse(RSS)],
+    ['a server error', () => textResponse('boom', { status: 503 })],
+    ['a timeout', () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }]
+  ])('fails open when one probe gets a 404 and the other gets %s', async (_name, other) => {
+    for (const missing of ['plain', 'ranged']) {
+      mockFetch.mockImplementation(async (_url: string, init: { headers: Record<string, string> }) => {
+        const probe = 'Range' in init.headers ? 'ranged' : 'plain';
+        return probe === missing ? textResponse('Not Found', { status: 404 }) : other();
+      });
+      expect(await guardFeedSubmission(FEED_URL)).toBeNull();
+    }
   });
 
   it('fails open on a server error', async () => {

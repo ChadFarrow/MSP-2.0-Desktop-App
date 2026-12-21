@@ -95,7 +95,7 @@ A clean URL can still 404, or 403 PI's crawler, leaving a blank PI entry while M
 **Layer 1, client advisory** (`src/utils/verifyFeedUrl.ts`), in the six manual feed-URL inputs: `SaveModal`, `PodpingModal`, `Editor` publisher URL, `PublisherFeedReminderSection`, `CatalogFeedsSection`, `DownloadCatalogSection`. Never blocking: it warns and sets a bypass latch (`bypassVerify` or a variant) that relabels the button "Submit anyway". Our own outage (network error, non-200 other than 403, bad JSON) returns `ok: true`. Reset warning and latch in `onChange`.
 
 **Layer 2, server guard** (`guardFeedSubmission()`, `_utils/feedReachability.ts`), inline in `pubnotify`, `pisubmit` and `podping`, so it also covers automatic submits with no field (`publisherPublish.ts`, SaveModal's nsite follow-up, the post-hosting ping).
-- Refuses only on `blocked`; everything else fails open.
+- Refuses only on `blocked` (401/403/429 to either probe) and `not-found` (404/410 to both probes: one 404 beside a 5xx or a timeout is a host in trouble); everything else fails open. Until 2026-12-21 a 404 passed too, and only the advisory layer warned: a program that called `/api/podping` for a missing file got its podping.
 - `force` (`wantsForce()`) skips it; on the client it is the bypass latch sent over the wire. Don't add a second refusal state.
 - Refusal is 400 `{ error, reachability }`. The client detects it with `isGuardRefusal()` (structural), shows `error` and arms the latch, or the next click is refused again. `GuardRefusal` is duplicated in `verifyFeedUrl.ts`.
 - `isMspHostedUrl()` skips MSP hosts and any `/api/hosted/` path (preview deploys).
