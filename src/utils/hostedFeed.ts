@@ -2,8 +2,9 @@
 import { toFileNamePart } from './downloadName';
 import { hostedFeedStorage, type HostedFeedInfo } from './storage';
 import { createAdminAuthHeader } from './adminAuth';
+import { extractErrorMessage } from './errorHandling';
 import { hasSigner } from './nostrSigner';
-import { apiFetch, resolveApiUrl } from './api';
+import { apiFetch, isTauri, resolveApiUrl } from './api';
 import { saveToDesktop, loadFromDesktop, DESKTOP_KEYS } from './desktopStorage';
 import { isEmailLoggedIn, withEmailAuth } from './emailSession';
 
@@ -226,14 +227,16 @@ export interface HostedFeedBackup {
 }
 
 /**
- * Download a backup JSON file containing hosted feed credentials
+ * Save a backup JSON file containing hosted feed credentials. False: there is no file.
+ * The desktop app asks where to save it, and says so itself when the write fails, because
+ * PublishSection.tsx (web's file) doesn't read the answer. A browser only starts a download.
  */
-export function downloadHostedFeedBackup(
+export async function downloadHostedFeedBackup(
   feedId: string,
   editToken: string,
   albumTitle: string,
   podcastGuid?: string
-): void {
+): Promise<boolean> {
   const backup: HostedFeedBackup = {
     _info: 'MSP Hosted Feed Backup - Keep this file safe!',
     album: albumTitle,
@@ -245,14 +248,30 @@ export function downloadHostedFeedBackup(
   };
 
   const json = JSON.stringify(backup, null, 2);
-  const blob = new Blob([json], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
 
   // Generate filename: sanitize album title
   const titleSlug = toFileNamePart(albumTitle, { maxLength: 30, fallback: 'untitled' });
   const feedIdPrefix = feedId.slice(0, 8);
   const filename = `msp-feed-backup-${titleSlug}-${feedIdPrefix}.json`;
 
+  if (isTauri()) {
+    const { save, message } = await import('@tauri-apps/plugin-dialog');
+    const { writeTextFile } = await import('@tauri-apps/plugin-fs');
+    try {
+      const path = await save({ defaultPath: filename, filters: [{ name: 'JSON Backup', extensions: ['json'] }] });
+      if (!path) return false;
+      await writeTextFile(path, json);
+      return true;
+    } catch (e) {
+      // Tauri rejects with the text itself, not with an Error.
+      const reason = typeof e === 'string' ? e : extractErrorMessage(e, 'unknown error');
+      await message(`Could not save the backup file: ${reason}`, { title: 'MSP', kind: 'error' });
+      return false;
+    }
+  }
+
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
@@ -260,6 +279,7 @@ export function downloadHostedFeedBackup(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+  return true;
 }
 
 // ============================================
