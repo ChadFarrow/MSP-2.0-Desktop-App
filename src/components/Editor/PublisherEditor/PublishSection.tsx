@@ -190,7 +190,8 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
 
   // Show token save UI for first-time publish when not logged in
   const showTokenSaveUI = !isPublished && !isLoggedIn && !tokenAcknowledged;
-  const showNewTokenInfo = pendingHostedInfo && !isLoggedIn;
+  // Only beside the feed it belongs to: another feed can be open by now.
+  const showNewTokenInfo = pendingHostedInfo?.feedId === publisherFeed.podcastGuid && !isLoggedIn;
 
   return (
     <Section title="Publish on MSP" icon="&#128640;">

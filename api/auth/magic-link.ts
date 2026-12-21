@@ -89,6 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   let feedTitle: string | undefined;
+  let feedCreatedAt: string | undefined;
 
   // For a claim, the requester must prove they currently own the feed (edit token),
   // otherwise anyone could attach their email to someone else's hosted feed.
@@ -102,11 +103,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!metaBlob) {
       return res.status(404).json({ error: 'Feed not found' });
     }
-    const meta = await (await fetch(metaBlob.url)).json().catch(() => null) as { editTokenHash?: string; title?: string } | null;
+    const meta = await (await fetch(metaBlob.url)).json().catch(() => null) as { editTokenHash?: string; title?: string; createdAt?: string } | null;
     if (!meta?.editTokenHash || !timingSafeEqualHex(meta.editTokenHash, hashToken(editToken))) {
       return res.status(403).json({ error: 'Invalid edit token for this feed' });
     }
     feedTitle = meta.title;
+    feedCreatedAt = meta.createdAt;
   }
 
   try {
@@ -114,6 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       emailHash: eHash,
       purpose: resolvedPurpose,
       feedId: resolvedPurpose === 'claim' ? feedId : undefined,
+      feedCreatedAt,
       ttlMs: magicLinkTtlMs()
     });
     const link = `${getVerifyOrigin(req)}/auth/verify?token=${encodeURIComponent(rawToken)}`;
