@@ -1,4 +1,6 @@
 // Nostr relay connection and publishing utilities
+import { matchFilter, type Filter } from 'nostr-tools/filter';
+import { verifyEvent, type Event as SignedEvent } from 'nostr-tools/pure';
 import type { NostrEvent } from '../types/nostr';
 
 // Default relays to use
@@ -62,65 +64,77 @@ export async function connectRelay(url: string, timeout = 8000, maxRetries = 5):
 }
 
 /**
- * Send a message and wait for response
+ * Send an event and wait for the relay's answer to it: ["OK", <event id>, <accepted>,
+ * <message>] (NIP-01). Anything else on the socket (a NOTICE, an AUTH challenge, an
+ * answer about another event) is not an answer. Resolves when the relay has the
+ * event, rejects when it refuses or stays silent.
  */
-export function sendAndWait(
-  ws: WebSocket,
-  message: unknown[],
-  timeout = 10000
-): Promise<unknown[]> {
+export function sendEvent(ws: WebSocket, event: NostrEvent, timeout = 10000): Promise<unknown[]> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('Request timed out'));
-    }, timeout);
+    const finish = (settle: () => void) => {
+      clearTimeout(timer);
+      ws.removeEventListener('message', handler);
+      settle();
+    };
+    const timer = setTimeout(() => finish(() => reject(new Error('The relay did not confirm the event'))), timeout);
 
-    const handler = (event: MessageEvent) => {
+    const handler = (message: MessageEvent) => {
+      let data: unknown;
       try {
-        const data = JSON.parse(event.data);
-        clearTimeout(timer);
-        ws.removeEventListener('message', handler);
-        resolve(data);
+        data = JSON.parse(message.data);
       } catch {
-        // Ignore parse errors, wait for valid response
+        return;
       }
+      if (!Array.isArray(data) || data[0] !== 'OK' || data[1] !== event.id) return;
+      const reason = typeof data[3] === 'string' ? data[3] : '';
+      // Some relays say false for an event they already hold
+      if (data[2] === true || reason.startsWith('duplicate:')) finish(() => resolve(data as unknown[]));
+      else finish(() => reject(new Error(reason || 'The relay refused the event')));
     };
 
     ws.addEventListener('message', handler);
-    ws.send(JSON.stringify(message));
+    ws.send(JSON.stringify(['EVENT', event]));
   });
 }
 
+// A relay is not trusted to answer what was asked. Keep an event only when it fits the
+// filter (author, kind, d tag) and its id and signature are its author's.
+function isRequestedEvent(filter: Filter, event: unknown): event is NostrEvent {
+  try {
+    return matchFilter(filter, event as SignedEvent) && verifyEvent(event as SignedEvent);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Collect multiple events from a relay subscription
+ * Ask a relay for the stored events of one filter. Resolves with the valid ones at the
+ * end of the list (EOSE), or with what came before the timeout.
  */
-export function collectEvents(
-  ws: WebSocket,
-  subscriptionId: string,
-  timeout = 10000
-): Promise<NostrEvent[]> {
+export function requestEvents(ws: WebSocket, filter: Filter, timeout = 10000): Promise<NostrEvent[]> {
   return new Promise((resolve) => {
+    const subscriptionId = Math.random().toString(36).substring(7);
     const events: NostrEvent[] = [];
-    const timer = setTimeout(() => {
+    const finish = () => {
+      clearTimeout(timer);
       ws.removeEventListener('message', handler);
       resolve(events);
-    }, timeout);
+    };
+    const timer = setTimeout(finish, timeout);
 
-    const handler = (event: MessageEvent) => {
+    const handler = (message: MessageEvent) => {
       try {
-        const data = JSON.parse(event.data);
-        if (data[0] === 'EVENT' && data[1] === subscriptionId) {
-          events.push(data[2] as NostrEvent);
-        } else if (data[0] === 'EOSE' && data[1] === subscriptionId) {
-          clearTimeout(timer);
-          ws.removeEventListener('message', handler);
-          resolve(events);
-        }
+        const data = JSON.parse(message.data);
+        if (data[1] !== subscriptionId) return;
+        if (data[0] === 'EVENT' && isRequestedEvent(filter, data[2])) events.push(data[2]);
+        else if (data[0] === 'EOSE') finish();
       } catch {
         // Ignore parse errors
       }
     };
 
     ws.addEventListener('message', handler);
+    ws.send(JSON.stringify(['REQ', subscriptionId, filter]));
   });
 }
 
@@ -146,7 +160,7 @@ export async function publishEventToRelays(
     relays.map(async (relayUrl) => {
       const ws = await connectRelay(relayUrl);
       try {
-        const response = await sendAndWait(ws, ['EVENT', signedEvent]);
+        const response = await sendEvent(ws, signedEvent);
         return { relay: relayUrl, success: true, response } as RelayPublishResult;
       } finally {
         ws.close();
@@ -175,7 +189,7 @@ export async function publishEventToRelays(
  * Returns deduplicated events by event ID
  */
 export async function queryEventsFromRelays(
-  filter: Record<string, unknown>,
+  filter: Filter,
   relays = DEFAULT_RELAYS,
   connectionTimeout = 5000,
   queryTimeout = 10000
@@ -186,10 +200,7 @@ export async function queryEventsFromRelays(
     relays.map(async (relayUrl) => {
       const ws = await connectRelay(relayUrl, connectionTimeout);
       try {
-        const subId = Math.random().toString(36).substring(7);
-        ws.send(JSON.stringify(['REQ', subId, filter]));
-        const events = await collectEvents(ws, subId, queryTimeout);
-        return events;
+        return await requestEvents(ws, filter, queryTimeout);
       } finally {
         ws.close();
       }
