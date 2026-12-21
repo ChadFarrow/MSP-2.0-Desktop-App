@@ -16,6 +16,12 @@ import { parseEmailAuthHeader } from '../_utils/emailAuth.js';
 import { addFeedToAccount } from '../_utils/accountStore.js';
 import { listAll, type BlobFile } from '../_utils/blobList.js';
 
+/**
+ * How long after the backup of a delete the GUID stays taken: the CDN's 60 s, and the 130 s
+ * that the delete itself can run at most (maxDuration in vercel.json).
+ */
+const DELETED_FEED_WAIT_MS = 190_000;
+
 // Generate a secure edit token
 function generateEditToken(): string {
   return randomBytes(32).toString('base64url');
@@ -197,6 +203,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: 'Feed already exists for this podcast. Use your edit token to update it, or use the Restore flow.',
         feedId
       });
+    }
+
+    // Files are read through a CDN that can serve a deleted one for another minute, the
+    // ownership record too. So the GUID of a deleted feed is free again only when no request
+    // can read the earlier record. A delete saves a backup first: the newest one has the time.
+    const backupTimes = blobs
+      .filter(b => b.pathname.startsWith(`feeds/${feedId}.backup.`))
+      .map(b => new Date(b.uploadedAt).getTime());
+    const waitMs = Math.max(...backupTimes) + DELETED_FEED_WAIT_MS - Date.now();
+    if (waitMs > 0) {
+      res.setHeader('Retry-After', Math.ceil(waitMs / 1000).toString());
+      return res.status(503).json({ error: 'A feed with this GUID was deleted a moment ago. Wait a few minutes, then save again.' });
     }
 
     // Use client-provided token or generate one

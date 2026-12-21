@@ -41,11 +41,21 @@ function getSessionSecret(): string {
 
 /**
  * Opaque, keyed HMAC-SHA256 of the normalized email (hex). Stored in feed metadata
- * as `ownerEmailHash` and used as the account index key. Not reversible without the key.
+ * as `ownerEmailHash`. Not reversible without the key.
  */
 export function emailHash(email: string): string {
   return createHmac('sha256', getHashKey())
     .update(normalizeEmail(email))
+    .digest('hex');
+}
+
+/**
+ * Name of an account's feed list in the store: a keyed HMAC of its own, only for that path.
+ * The label keeps it apart from emailHash() (an email address has an @, this input never does).
+ */
+export function accountIndexKey(emailHashHex: string): string {
+  return createHmac('sha256', getHashKey())
+    .update(`account-index:${emailHashHex}`)
     .digest('hex');
 }
 
