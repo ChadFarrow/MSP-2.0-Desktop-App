@@ -62,7 +62,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Don't register a feed crawlers can't fetch. Podcast Index keeps the entry
   // forever as a permanently blank record while we tell the user it worked.
-  // Refuses only on a confirmed block and fails open otherwise; `force=1` is the
+  // Refuses only on a confirmed block or a missing file (404/410), and fails open
+  // otherwise; `force=1` is the
   // user's explicit "Submit anyway".
   const refusal = await guardFeedSubmission(url, { force: wantsForce(force), clientIp: getClientIp(req) });
   if (refusal) {

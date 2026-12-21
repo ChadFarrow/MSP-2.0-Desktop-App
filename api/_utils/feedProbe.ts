@@ -34,8 +34,8 @@ export interface FeedProbeOutcome {
 /** Machine-readable verdict. Internal to api/ — never serialised. */
 export type ProbeVerdict =
   | 'ok'            // at least one probe returned 2xx or 206
-  | 'blocked'       // 401/403/429 from the host — the ONLY verdict the guard refuses on
-  | 'not-found'     // 404/410
+  | 'blocked'       // 401/403/429 from the host, to either probe — the guard refuses
+  | 'not-found'     // 404/410 to BOTH probes — the guard refuses
   | 'server-error'  // any other non-2xx, including "too many redirects"
   | 'unsafe'        // assertPublicHttpUrl rejected the URL or a redirect target
   | 'dns'           // hostname does not resolve
@@ -173,7 +173,12 @@ function combine(plain: Walk | Error, ranged: Walk | Error, timeoutMs: number): 
   }
 
   const failed = walks[0];
-  if (failed) return { outcome: failed.outcome, verdict: failed.verdict };
+  if (failed) {
+    // The guard refuses on 'not-found', and one 404 beside a 5xx or a timeout is a
+    // host in trouble rather than a missing file.
+    const bothMissing = walks.length === 2 && walks.every((w) => w.verdict === 'not-found');
+    return { outcome: failed.outcome, verdict: failed.verdict === 'not-found' && !bothMissing ? 'server-error' : failed.verdict };
+  }
 
   // Both probes threw.
   const error = plain as Error;
