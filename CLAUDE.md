@@ -48,7 +48,7 @@ npm run preview
 
 ## Environment variables
 
-No `.env.example`; request values from the team. For a one-off script, `vercel env pull <tmpfile> --environment=development` gives working values (the `.env.local` copy can be stale); delete the file after. A new or changed variable reaches only new deployments, so redeploy production after `vercel env add`.
+No `.env.example`; request values from the team. For a one-off script, `vercel env pull <tmpfile> --environment=development` gives working values (the `.env.local` copy can be stale); delete the file after. To give a value to one process with no file, use `vercel env run -- <command>` (not in CLI 48), but it expands a `$` in a value; for the exact value pipe `vercel api` into the command's stdin. A new or changed variable reaches only new deployments, so redeploy production after `vercel env add`.
 
 - `PODCASTINDEX_API_KEY`, `PODCASTINDEX_API_SECRET` — Podcast Index API.
 - `BLOB_READ_WRITE_TOKEN` — read-write key to every hosted feed and the `accounts/` namespace. Vercel's Blob store injects it; rotating updates the var, but deployments must be redeployed. When rotating because of exposure, do **not** take Vercel's "delay expiration of old credentials" option.
