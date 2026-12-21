@@ -1,20 +1,28 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '../../test/utils';
+import { save } from '@tauri-apps/plugin-dialog';
+import { writeTextFile } from '@tauri-apps/plugin-fs';
 import { SaveModal } from './SaveModal';
 import { generateTestAlbum } from '../../utils/testData';
 import { pendingHostedStorage } from '../../utils/storage';
 import type { Album } from '../../types/feed';
-import { getHostedFeedInfo, saveHostedFeedInfo, updateHostedFeed, createHostedFeed } from '../../utils/hostedFeed';
+import { getHostedFeedInfo, saveHostedFeedInfo, clearHostedFeedInfo, updateHostedFeed, createHostedFeed } from '../../utils/hostedFeed';
 
+let user: { pubkey: string } | null = null;
 vi.mock('../../store/nostrStore', () => ({
-  useNostr: () => ({ state: { isLoggedIn: false, user: null } })
+  useNostr: () => ({ state: { isLoggedIn: !!user, user } })
 }));
+
+// The desktop app's own save window and file write.
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ writeTextFile: vi.fn() }));
 
 // The saves only. "Link Credentials" runs for real (linkHostedFeed.ts) on a stubbed fetch.
 vi.mock('../../utils/hostedFeed', async importOriginal => ({
   ...await importOriginal<typeof import('../../utils/hostedFeed')>(),
   getHostedFeedInfo: vi.fn(),
   saveHostedFeedInfo: vi.fn(),
+  clearHostedFeedInfo: vi.fn(),
   updateHostedFeed: vi.fn(),
   createHostedFeed: vi.fn()
 }));
@@ -27,9 +35,11 @@ const RECORD = { feedId: GUID, editToken: TOKEN, createdAt: 1, lastUpdated: 1 };
 let live: Record<string, { guid: string; isDraft?: boolean }>;
 let requests: string[];
 
+const onClose = vi.fn();
+
 function openHosted(changes: Partial<Album> = {}) {
   const album = { ...generateTestAlbum(), podcastGuid: GUID, ...changes };
-  render(<SaveModal onClose={vi.fn()} album={album} isDirty={false} isLoggedIn={false} />);
+  render(<SaveModal onClose={onClose} album={album} isDirty={false} isLoggedIn={false} />);
   fireEvent.click(screen.getByRole('button', { name: /Save Destination/ }));
   fireEvent.click(screen.getByRole('option', { name: /Host on MSP/ }));
 }
@@ -44,11 +54,16 @@ function link(feedId: string, token = TOKEN) {
 
 const draftBox = () => screen.getByLabelText(/Draft mode/) as HTMLInputElement;
 const upload = () => fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+const button = (name: string) => screen.getByRole('button', { name });
+const press = (name: string) => fireEvent.click(button(name));
 const sentDraft = () => vi.mocked(updateHostedFeed).mock.calls.at(-1)?.[4];
 
 beforeEach(() => {
   live = {};
   requests = [];
+  user = null;
+  onClose.mockReset();
+  vi.mocked(clearHostedFeedInfo).mockReset();
   vi.mocked(getHostedFeedInfo).mockReset().mockReturnValue(null);
   vi.mocked(saveHostedFeedInfo).mockReset();
   vi.mocked(createHostedFeed).mockReset();
@@ -64,7 +79,7 @@ beforeEach(() => {
     return new Response(JSON.stringify({ tokenValid: true, isDraft: feed.isDraft === true }));
   }));
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // Ported from the web repo's SaveModal.tsx (MSP-2.0#240), which the sync could not bring.
 describe('Link Credentials', () => {
@@ -155,6 +170,163 @@ describe('the draft state of a hosted feed', () => {
     vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, feedId: OLD_ID, isDraft: true });
     openHosted();
     expect(draftBox().checked).toBe(true);
+  });
+});
+
+// MSP-2.0#246: an upload saves both addresses of a feed whose feed id is not its GUID.
+describe('a feed at an old address', () => {
+  const oldSave = () => vi.mocked(updateHostedFeed).mock.calls.find(([id]) => id === OLD_ID);
+  beforeEach(() => {
+    vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, feedId: OLD_ID });
+    vi.mocked(createHostedFeed).mockImplementation(async (_xml, _title, _guid, _token, isDraft) => ({ feedId: GUID, editToken: TOKEN, url: '', blobUrl: '', isDraft }));
+  });
+
+  it('is saved as a draft at both addresses when the person ticks the box', async () => {
+    openHosted();
+    fireEvent.click(draftBox());
+    upload();
+    await waitFor(() => expect(screen.getByText(/Feed saved as draft! Podcast Index not notified/)).toBeInTheDocument());
+    expect(oldSave()?.[4]).toBe(true);
+    expect(vi.mocked(createHostedFeed).mock.calls[0][4]).toBe(true);
+  });
+
+  it('stays a draft at the old address when the person publishes it', async () => {
+    vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, feedId: OLD_ID, isDraft: true });
+    openHosted();
+    fireEvent.click(draftBox());
+    upload();
+    await waitFor(() => expect(createHostedFeed).toHaveBeenCalled());
+    expect(oldSave()?.[4]).toBeUndefined();
+    expect(vi.mocked(createHostedFeed).mock.calls[0][4]).toBe(false);
+  });
+
+  it('is left alone by an upload after Unlink', async () => {
+    openHosted();
+    press('Unlink');
+    press('Unlink without saving');
+    expect(screen.queryByText('Feed Migration')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByLabelText(/I have saved my edit token/));
+    upload();
+    await waitFor(() => expect(createHostedFeed).toHaveBeenCalled());
+    expect(updateHostedFeed).not.toHaveBeenCalled();
+    expect(vi.mocked(createHostedFeed).mock.calls[0][3]).not.toBe(TOKEN);
+  });
+
+  // MSP-2.0#249: the record on this computer is the new address's after the upload.
+  it('shows that its save failed, and saves it again on request', async () => {
+    vi.mocked(updateHostedFeed).mockRejectedValue(new Error('Store is down'));
+    openHosted();
+    upload();
+    await waitFor(() => expect(screen.getByText('The old URL was not updated', { exact: false })).toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent('Store is down');
+    expect(screen.getByRole('alert')).toHaveTextContent(OLD_ID);
+    expect(screen.getByText(/^Feed migrated to new URL!/)).toBeInTheDocument();
+
+    press('Try the old URL again');
+    await waitFor(() => expect(screen.getByText('The old URL is still not updated.')).toBeInTheDocument());
+    vi.mocked(updateHostedFeed).mockResolvedValue({ success: true });
+    press('Try the old URL again');
+    await waitFor(() => expect(screen.getByText('Old URL updated!')).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(vi.mocked(updateHostedFeed).mock.calls.map(([id, token]) => [id, token])).toEqual(Array(3).fill([OLD_ID, TOKEN]));
+  });
+
+  it('keeps the dialog open with the notice, also after one more upload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(updateHostedFeed).mockRejectedValueOnce(new Error('Store is down'));
+    openHosted();
+    upload();
+    await waitFor(() => expect(screen.getByText(/^Feed migrated to new URL!/)).toBeInTheDocument());
+    upload();
+    await waitFor(() => expect(screen.getByText('Feed updated!')).toBeInTheDocument());
+    vi.advanceTimersByTime(5000);
+    expect(screen.getByRole('alert')).toHaveTextContent(OLD_ID);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says that both addresses were saved when they were', async () => {
+    openHosted();
+    upload();
+    await waitFor(() => expect(screen.getByText(/Feed migrated to new URL and legacy URL updated!/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+// MSP-2.0#249: Unlink deletes the only copy of the edit token on this computer.
+describe('Unlink', () => {
+  const question = () => screen.queryByRole('group', { name: 'Unlink this feed?' });
+  beforeEach(() => { vi.mocked(getHostedFeedInfo).mockReturnValue(RECORD); });
+
+  it('asks first, and deletes nothing when the person keeps the feed', () => {
+    openHosted();
+    press('Unlink');
+    expect(question()).toHaveTextContent(/deletes the feed's edit token/);
+    expect(clearHostedFeedInfo).not.toHaveBeenCalled();
+    press('Keep linked');
+    expect(question()).not.toBeInTheDocument();
+    expect(clearHostedFeedInfo).not.toHaveBeenCalled();
+    expect(button('Unlink')).toBeEnabled();
+  });
+
+  it('deletes the token after the answer', () => {
+    openHosted();
+    press('Unlink');
+    press('Unlink without saving');
+    expect(clearHostedFeedInfo).toHaveBeenCalledWith(GUID);
+    expect(screen.getByText('Feed unlinked from this browser')).toBeInTheDocument();
+    expect(question()).not.toBeInTheDocument();
+  });
+
+  it('does not ask when an account owns the feed and there is no token here', () => {
+    user = { pubkey: 'a'.repeat(64) };
+    vi.mocked(getHostedFeedInfo).mockReturnValue({ ...RECORD, editToken: '', ownerPubkey: user.pubkey });
+    openHosted();
+    press('Unlink');
+    expect(question()).not.toBeInTheDocument();
+    expect(clearHostedFeedInfo).toHaveBeenCalledWith(GUID);
+  });
+
+  it('waits for an upload that runs, because the upload writes the record again', async () => {
+    let finish!: () => void;
+    vi.mocked(updateHostedFeed).mockReturnValue(new Promise(resolve => { finish = () => resolve({ success: true }); }));
+    openHosted();
+    press('Unlink');
+    upload();
+    await waitFor(() => expect(button('Unlink')).toBeDisabled());
+    expect(question()).not.toBeInTheDocument();
+    finish();
+    await waitFor(() => expect(button('Unlink')).toBeEnabled());
+    expect(clearHostedFeedInfo).not.toHaveBeenCalled();
+  });
+
+  describe('in the desktop app', () => {
+    beforeEach(() => { vi.stubGlobal('__TAURI_INTERNALS__', {}); });
+    const open = () => { openHosted(); press('Unlink'); press('Save token'); };
+
+    it('saves the token where the person says, and then offers a plain Unlink', async () => {
+      vi.mocked(save).mockResolvedValue('/backup.json');
+      vi.mocked(writeTextFile).mockResolvedValue();
+      open();
+      await waitFor(() => expect(button('Save token again')).toBeInTheDocument());
+      const [path, text] = vi.mocked(writeTextFile).mock.calls[0];
+      expect(path).toBe('/backup.json');
+      expect(JSON.parse(text)).toMatchObject({ feedId: GUID, editToken: TOKEN });
+      expect(clearHostedFeedInfo).not.toHaveBeenCalled();
+      press('Unlink');
+      expect(clearHostedFeedInfo).toHaveBeenCalledWith(GUID);
+    });
+
+    it.each([
+      ['the person cancels the save window', () => { vi.mocked(save).mockResolvedValue(null); }, null],
+      ['the write fails', () => { vi.mocked(save).mockResolvedValue('/backup.json'); vi.mocked(writeTextFile).mockRejectedValue('disk full'); }, /Could not save the backup file: disk full/]
+    ])('does not call the token saved when %s', async (_name, setUp, text) => {
+      setUp();
+      open();
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      if (text) await waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
+      expect(button('Unlink without saving')).toBeInTheDocument();
+      expect(button('Save token')).toBeInTheDocument();
+    });
   });
 });
 
