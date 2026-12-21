@@ -22,6 +22,8 @@ import {
   type HostedFeedInfo
 } from '../../utils/hostedFeed';
 import { createOrClaimHostedFeed, type HostedOwner } from '../../utils/claimHostedFeed';
+import { linkHostedFeed } from '../../utils/linkHostedFeed';
+import { getSaveBlockers, formatSaveBlockers, type SaveTarget } from '../../utils/feedChecks';
 import { albumStorage, videoStorage, publisherStorage, pendingHostedStorage } from '../../utils/storage';
 import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../utils/localFeedStorage';
 import { extractErrorMessage } from '../../utils/errorHandling';
@@ -122,6 +124,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const [podcastIndexPageUrl, setPodcastIndexPageUrl] = useState<string | null>(null);
   const [podcastIndexPending, setPodcastIndexPending] = useState(false); // True when a hosted save notified PI (shows the Podcast Index box)
   const [isDraft, setIsDraft] = useState(false);
+  // The person changed the draft box here. Until then an update doesn't send the box: this
+  // computer may not know that the feed is a draft, and the server keeps the state it has.
+  const [draftChosen, setDraftChosen] = useState(false);
   const [podpingUrl, setPodpingUrl] = useState('');
   const [sendingPodping, setSendingPodping] = useState(false);
   const [unpublishingNostrMusic, setUnpublishingNostrMusic] = useState(false);
@@ -239,6 +244,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         saveHostedFeedInfo(currentFeedGuid, pending);
         pendingHostedStorage.clear();
         setHostedInfo(pending);
+        setIsDraft(pending.isDraft === true);
         setHostedUrl(buildHostedUrl(pending.feedId));
         return;
       } else {
@@ -258,6 +264,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       } else {
         // Legacy feed with mismatched ID - keep it to update both URLs on save
         setLegacyHostedInfo(info);
+        setIsDraft(info.isDraft === true);
         // Show the correct URL (podcastGuid) as the primary
         setHostedUrl(buildHostedUrl(currentFeedGuid));
       }
@@ -275,24 +282,21 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setMessage(null);
 
     try {
-      // Try to update the feed with the provided credentials to verify they work
-      const xml = generateCurrentFeedXml();
-      await updateHostedFeed(restoreFeedId.trim(), restoreToken.trim(), xml, currentFeedTitle);
-
-      // Credentials work - save them
-      const newInfo: HostedFeedInfo = {
-        feedId: restoreFeedId.trim(),
-        editToken: restoreToken.trim(),
-        createdAt: Date.now(),
-        lastUpdated: Date.now()
-      };
+      const newInfo = await linkHostedFeed(restoreFeedId, restoreToken.trim(), currentFeedGuid);
       saveHostedFeedInfo(currentFeedGuid, newInfo);
-      setHostedInfo(newInfo);
-      setHostedUrl(buildHostedUrl(restoreFeedId.trim()));
+      if (newInfo.feedId === currentFeedGuid) setHostedInfo(newInfo);
+      else setLegacyHostedInfo(newInfo);
+      // A box that the person ticked stays ticked. Else it shows what MSP says, and the
+      // next upload doesn't send it: the draft state can be unknown here.
+      if (!(draftChosen && isDraft)) {
+        setIsDraft(newInfo.isDraft === true);
+        setDraftChosen(false);
+      }
+      setHostedUrl(buildHostedUrl(currentFeedGuid));
       setShowRestore(false);
       setRestoreFeedId('');
       setRestoreToken('');
-      setMessage({ type: 'success', text: 'Feed restored and updated!' });
+      setMessage({ type: 'success', text: 'Credentials linked. The feed on MSP is unchanged: upload to send what is in the editor.' });
     } catch (err) {
       setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Invalid credentials' });
     } finally {
@@ -357,38 +361,19 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     setMessage(null);
     setProgress(null);
 
-    // Validate required fields only for publishing modes (not local/download/clipboard/podping)
-    const requiresValidation = !['local', 'download', 'clipboard', 'podping'].includes(mode);
-    if (requiresValidation) {
-      const errors: string[] = [];
-
-      if (isPublisherMode && publisherFeed) {
-        // Publisher feed validation
-        if (!publisherFeed.author?.trim()) errors.push('Artist Name');
-        if (!publisherFeed.title?.trim()) errors.push('Catalog Title');
-        if (!publisherFeed.description?.trim()) errors.push('Description');
-        if (!publisherFeed.podcastGuid?.trim()) errors.push('Publisher GUID');
-      } else {
-        // Album validation
-        if (!album.author?.trim()) errors.push('Artist/Band');
-        if (!album.title?.trim()) errors.push('Album Title');
-        if (!album.description?.trim()) errors.push('Description');
-        if (!album.imageUrl?.trim()) errors.push('Album Art URL');
-        if (!album.language?.trim()) errors.push('Language');
-        if (!album.podcastGuid?.trim()) errors.push('Podcast GUID');
-
-        const itemLabel = isVideoMode ? 'Video' : 'Track';
-        const urlLabel = isVideoMode ? 'Video URL' : 'MP3 URL';
-        album.tracks.forEach((track, i) => {
-          if (!track.title?.trim()) errors.push(`${itemLabel} ${i + 1} Title`);
-          if (!track.duration?.trim()) errors.push(`${itemLabel} ${i + 1} Duration`);
-          if (!track.enclosureUrl?.trim()) errors.push(`${itemLabel} ${i + 1} ${urlLabel}`);
-          if (!track.enclosureLength?.trim()) errors.push(`${itemLabel} ${i + 1} File Size`);
-        });
-      }
-
-      if (errors.length > 0) {
-        setMessage({ type: 'error', text: `Missing required fields: ${errors.join(', ')}` });
+    // Validate required fields only for publishing modes (not local/download/clipboard/podping).
+    // The rules live in feedChecks.ts so the Feed check panel shows exactly what this refuses.
+    // A new hosted feed is keyed by its GUID, which the server requires to be a UUID —
+    // catching that here beats an opaque 400 after the upload starts.
+    const saveTarget: SaveTarget | null =
+      ['local', 'download', 'clipboard', 'podcastIndex', 'podping'].includes(mode) ? null
+        : mode === 'nostrMusic' ? 'nostrMusic'
+          : mode === 'hosted' && !hostedInfo ? 'hostedCreate'
+            : 'publish';
+    if (saveTarget) {
+      const blockers = getSaveBlockers({ feedType, album, publisherFeed: publisherFeed ?? null }, saveTarget);
+      if (blockers.length > 0) {
+        setMessage({ type: 'error', text: formatSaveBlockers(blockers) });
         setLoading(false);
         return;
       }
@@ -497,6 +482,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         }
         case 'hosted': {
           const hostedXml = generateCurrentFeedXml();
+          const draftToSend = draftChosen ? isDraft : undefined;
+          // What the server did with the feed is what the dialog shows from here on.
+          const showDraftState = (saved: { isDraft?: boolean }) => {
+            setIsDraft(saved.isDraft === true);
+            setDraftChosen(false);
+          };
 
           // If there's a legacy feed with mismatched feedId, update it first
           if (legacyHostedInfo && legacyHostedInfo.feedId !== currentFeedGuid) {
@@ -512,16 +503,17 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
             // Update existing feed - use Nostr auth if linked, otherwise token
             let updateResult;
             if (isNostrLinked) {
-              updateResult = await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, isDraft);
+              updateResult = await updateHostedFeedWithNostr(hostedInfo.feedId, hostedXml, currentFeedTitle, draftToSend);
             } else {
-              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, isDraft);
+              updateResult = await updateHostedFeed(hostedInfo.feedId, hostedInfo.editToken, hostedXml, currentFeedTitle, draftToSend);
             }
             const updatedInfo = { ...hostedInfo, lastUpdated: Date.now(), isDraft: updateResult.isDraft || undefined };
             saveHostedFeedInfo(currentFeedGuid, updatedInfo);
             setHostedInfo(updatedInfo);
+            showDraftState(updateResult);
 
             // Show PI notification result
-            if (isDraft) {
+            if (updateResult.isDraft) {
               showSuccessAndClose('Feed updated as draft!');
             } else if (feedHidden) {
               setPodcastIndexPending(true);
@@ -554,7 +546,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 ? createHostedFeedWithNostr(hostedXml, currentFeedTitle, currentFeedGuid, tokenToUse, isDraft)
                 : createHostedFeed(hostedXml, currentFeedTitle, currentFeedGuid, tokenToUse, isDraft),
               owners,
-              update: () => updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, isDraft)
+              update: () => updateHostedFeedWithNostr(currentFeedGuid, hostedXml, currentFeedTitle, draftToSend)
             });
 
             if (outcome.kind === 'claimed') {
@@ -577,7 +569,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               setHostedUrl(buildHostedUrl(currentFeedGuid));
               setPendingToken(null);
               setLegacyHostedInfo(null);
-              if (isDraft) {
+              showDraftState(updateResult);
+              if (updateResult.isDraft) {
                 showSuccessAndClose('Feed updated as draft!');
               } else if (feedHidden) {
                 setPodcastIndexPending(true);
@@ -1071,7 +1064,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 <input
                   type="checkbox"
                   checked={isDraft}
-                  onChange={(e) => setIsDraft(e.target.checked)}
+                  disabled={restoreLoading}
+                  onChange={(e) => { setIsDraft(e.target.checked); setDraftChosen(true); }}
                   style={{ width: '16px', height: '16px' }}
                 />
                 <span>Draft mode — host feed without notifying Podcast Index or sending podping</span>
@@ -1427,7 +1421,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                         </button>
                       </div>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '8px' }}>
-                        <strong>Link Credentials</strong>: Links credentials without changing current content<br />
+                        <strong>Link Credentials</strong>: Links this feed to its copy on MSP. Changes neither of them<br />
                         <strong>Import & Link</strong>: Fetches feed content and loads it into the editor
                       </p>
                     </div>
