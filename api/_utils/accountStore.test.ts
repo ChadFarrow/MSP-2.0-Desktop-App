@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { generateLinkToken, linkBlobPath, indexBlobPath } from './accountStore';
 import { hashToken } from './feedUtils';
 
@@ -23,7 +23,17 @@ describe('blob path helpers', () => {
     expect(path).not.toContain(token); // raw token never appears in the path
   });
 
-  it('derives the account index path from the emailHash', () => {
-    expect(indexBlobPath('deadbeef')).toBe('accounts/index/deadbeef.json');
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('derives the account index path from the emailHash and the server key', () => {
+    const hash = 'deadbeef'.repeat(8);
+    vi.stubEnv('MSP_EMAIL_HASH_KEY', 'key-one');
+    const path = indexBlobPath(hash);
+    expect(path).toMatch(/^accounts\/feeds\/[0-9a-f]{64}\.json$/);
+    expect(path).not.toContain(hash);
+    expect(indexBlobPath(hash)).toBe(path);
+    expect(indexBlobPath('0'.repeat(64))).not.toBe(path);
+    vi.stubEnv('MSP_EMAIL_HASH_KEY', 'key-two');
+    expect(indexBlobPath(hash)).not.toBe(path);
   });
 });
