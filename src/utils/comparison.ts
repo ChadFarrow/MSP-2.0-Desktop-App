@@ -2,25 +2,6 @@
 import type { ValueBlock, Person, PersonRole } from '../types/feed';
 
 /**
- * Compare two value blocks for equality by checking recipient addresses
- * Uses Set-based comparison for order-independent matching
- */
-export function areValueBlocksEqual(a: ValueBlock, b: ValueBlock): boolean {
-  if (a.recipients.length !== b.recipients.length) return false;
-
-  const aAddresses = new Set(a.recipients.map(r => r.address));
-  const bAddresses = new Set(b.recipients.map(r => r.address));
-
-  if (aAddresses.size !== bAddresses.size) return false;
-
-  for (const addr of aAddresses) {
-    if (!bAddresses.has(addr)) return false;
-  }
-
-  return true;
-}
-
-/**
  * Compare two value blocks by index for strict equality
  * Checks name, address, split, type, customKey, customValue and fee in order, plus
  * any carried-through children (<podcast:valueTimeSplit>). The parser uses this to

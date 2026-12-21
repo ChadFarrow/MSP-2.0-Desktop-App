@@ -157,8 +157,9 @@ export function getSaveBlockers(feed: FeedSnapshot, target: SaveTarget): FeedIss
     issues.push({ code, level: 'must', area, saveLabel, message, ...(trackId ? { trackId } : {}) });
   };
   const addRecipientErrors = (recipients: Album['value']['recipients'] | undefined, saveLabelPrefix: string, area: IssueArea, trackId?: string) => {
-    const saveLabels = getValueRecipientErrors(recipients, saveLabelPrefix);
-    const messages = getValueRecipientErrors(recipients, 'Value recipient');
+    const nostrKeysPaid = target === 'nostrMusic';
+    const saveLabels = getValueRecipientErrors(recipients, saveLabelPrefix, nostrKeysPaid);
+    const messages = getValueRecipientErrors(recipients, 'Value recipient', nostrKeysPaid);
     saveLabels.forEach((saveLabel, i) => add('recipient-split', area, saveLabel, `${messages[i]}.`, trackId));
   };
   const addGuidRules = (guid: string, label: string) => {

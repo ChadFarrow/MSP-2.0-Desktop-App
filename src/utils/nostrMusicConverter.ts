@@ -1,10 +1,11 @@
 import type { Album, Track, ValueRecipient, ValueBlock, Person, PersonGroup } from '../types/feed';
 import type { NostrMusicTrackInfo, NostrMusicAlbumGroup, NostrZapSplit, NostrEvent } from '../types/nostr';
-import { createEmptyAlbum, createEmptyTrack } from '../types/feed';
+import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack } from '../types/feed';
 import { fetchNostrProfile } from './nostrSync';
-import { areValueBlocksEqual } from './comparison';
+import { areValueBlocksStrictEqual } from './comparison';
 import { parseReleasedDate } from './dateUtils';
 import { OP3_PREFIX_RE } from './xmlParser';
+import { detectAddressType, isLightningAddress } from './addressUtils';
 
 // Kind 36787 for Nostr music tracks
 const MUSIC_TRACK_KIND = 36787;
@@ -62,51 +63,52 @@ function buildTrackDescription(track: NostrMusicTrackInfo): string {
   return parts.join('\n\n');
 }
 
-// Convert zap splits to ValueBlock
-async function buildValueBlockFromZaps(
-  zaps: NostrZapSplit[],
-  fetchProfiles: boolean
-): Promise<ValueBlock> {
-  const recipients: ValueRecipient[] = [];
+type Payee = Pick<ValueRecipient, 'name' | 'address' | 'type'>;
 
-  for (const zap of zaps) {
-    let name = zap.pubkey.substring(0, 8) + '...';
+// A profile is any JSON its owner wrote
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-    // Optionally fetch profile to get display name
-    if (fetchProfiles) {
-      try {
-        const profile = await fetchNostrProfile(zap.pubkey);
-        if (profile?.display_name || profile?.name) {
-          name = profile.display_name || profile.name || name;
-        }
-      } catch {
-        // Use truncated pubkey as fallback
-      }
-    }
-
-    recipients.push({
-      name,
-      address: zap.pubkey,
-      split: zap.splitPercentage,
-      type: 'node',
-      customKey: '696969',
-      customValue: zap.pubkey
-    });
+// Who a zap tag pays, as a feed can say it. A Lightning address is taken as it is, and
+// MSP's own support addresses get their names back, so the editor still sees support
+// splits. A Nostr key is not a Lightning node: sats reach its owner at the Lightning
+// address of their profile. With none, the key stays, so the payee and their split are
+// not lost, and the Save gate asks for an address (getValueRecipientErrors). Never leave
+// the address empty: the editor takes such a row for a blank one and may drop it.
+async function resolvePayee(zapped: string, fetchProfiles: boolean): Promise<Payee> {
+  if (isLightningAddress(zapped)) {
+    const support = COMMUNITY_SUPPORT_RECIPIENTS.find(r => r.address === zapped);
+    return { name: support?.name ?? zapped, address: zapped, type: 'lnaddress' };
   }
+  const profile = fetchProfiles ? await fetchNostrProfile(zapped) : null;
+  const lud16 = text(profile?.lud16);
+  const address = isLightningAddress(lud16) ? lud16 : zapped;
+  return {
+    name: text(profile?.display_name) || text(profile?.name) || `${zapped.substring(0, 8)}...`,
+    address,
+    type: detectAddressType(address)
+  };
+}
 
+// Every payee the tracks name, by the value of its zap tag. Asked once per album: a
+// profile that loads for one track and not for the next would split the same people.
+async function resolvePayees(tracks: NostrMusicTrackInfo[], fetchProfiles: boolean): Promise<Map<string, Payee>> {
+  const zapped = [...new Set(tracks.flatMap(track => track.zapSplits.map(zap => zap.pubkey)))];
+  const payees = await Promise.all(zapped.map(key => resolvePayee(key, fetchProfiles)));
+  return new Map(zapped.map((key, i) => [key, payees[i]]));
+}
+
+// Convert zap splits to ValueBlock
+function buildValueBlockFromZaps(zaps: NostrZapSplit[], payees: Map<string, Payee>): ValueBlock {
   return {
     type: 'lightning',
     method: 'keysend',
     suggested: '0.000033333',
-    recipients
+    recipients: zaps.map(zap => ({ ...payees.get(zap.pubkey)!, split: zap.splitPercentage }))
   };
 }
 
 // Build aggregate value block from all tracks' zap splits
-async function buildAggregateValueBlock(
-  tracks: NostrMusicTrackInfo[],
-  fetchProfiles: boolean
-): Promise<ValueBlock> {
+function buildAggregateValueBlock(tracks: NostrMusicTrackInfo[], payees: Map<string, Payee>): ValueBlock {
   // Collect all unique zap recipients across tracks
   const zapMap = new Map<string, NostrZapSplit>();
 
@@ -118,17 +120,16 @@ async function buildAggregateValueBlock(
     }
   }
 
-  const allZaps = Array.from(zapMap.values());
-  return buildValueBlockFromZaps(allZaps, fetchProfiles);
+  return buildValueBlockFromZaps(Array.from(zapMap.values()), payees);
 }
 
 // Convert individual NostrMusicTrackInfo to Track
-async function convertNostrTrackToTrack(
+function convertNostrTrackToTrack(
   nostrTrack: NostrMusicTrackInfo,
   fallbackNumber: number,
   albumValueBlock: ValueBlock,
-  fetchProfiles: boolean
-): Promise<Track> {
+  payees: Map<string, Payee>
+): Track {
   const track = createEmptyTrack(nostrTrack.trackNumber || fallbackNumber);
 
   track.title = nostrTrack.title;
@@ -162,10 +163,10 @@ async function convertNostrTrackToTrack(
 
   // Build track-specific value block if different from album
   if (nostrTrack.zapSplits.length > 0) {
-    const trackValue = await buildValueBlockFromZaps(nostrTrack.zapSplits, fetchProfiles);
+    const trackValue = buildValueBlockFromZaps(nostrTrack.zapSplits, payees);
 
-    // Check if different from album value block
-    if (!areValueBlocksEqual(trackValue, albumValueBlock)) {
+    // The splits count too: the same people can share another track differently
+    if (!areValueBlocksStrictEqual(trackValue, albumValueBlock)) {
       track.value = trackValue;
       track.overrideValue = true;
     }
@@ -213,19 +214,15 @@ export async function convertNostrMusicToAlbum(
   album.categories = Array.from(allGenres).slice(0, 5);
 
   // Build aggregate value block from all zap splits
-  const aggregateValueBlock = await buildAggregateValueBlock(
-    albumGroup.tracks,
-    fetchProfiles
-  );
+  const payees = await resolvePayees(albumGroup.tracks, fetchProfiles);
+  const aggregateValueBlock = buildAggregateValueBlock(albumGroup.tracks, payees);
   if (aggregateValueBlock.recipients.length > 0) {
     album.value = aggregateValueBlock;
   }
 
   // Convert tracks
-  album.tracks = await Promise.all(
-    albumGroup.tracks.map((track, index) =>
-      convertNostrTrackToTrack(track, index + 1, aggregateValueBlock, fetchProfiles)
-    )
+  album.tracks = albumGroup.tracks.map((track, index) =>
+    convertNostrTrackToTrack(track, index + 1, aggregateValueBlock, payees)
   );
 
   // Detect OP3 prefix on track URLs and preserve it
@@ -286,14 +283,18 @@ export function parseNostrMusicEvent(event: NostrEvent): NostrMusicTrackInfo | n
   const duration = rawDuration && /^\d+$/.test(rawDuration) ? rawDuration : undefined;
   const explicit = getTag('explicit');
 
-  // Parse zap splits from 'zap' tags
+  // Parse zap splits from 'zap' tags: ["zap", key, relay, split] (NIP-57), and
+  // ["zap", Lightning address, split], which is how MSP writes an address (buildZapTags).
   const zapSplits: NostrZapSplit[] = event.tags
     .filter(t => t[0] === 'zap')
-    .map(t => ({
-      pubkey: t[1] || '',
-      relay: t[2] || undefined,
-      splitPercentage: parseInt(t[3]) || 0
-    }))
+    .map(t => {
+      const noRelay = t.length === 3 && isLightningAddress(t[1]);
+      return {
+        pubkey: t[1] || '',
+        relay: (!noRelay && t[2]) || undefined,
+        splitPercentage: parseInt(noRelay ? t[2] : t[3]) || 0
+      };
+    })
     .filter(z => z.pubkey && z.splitPercentage > 0);
 
   // Parse content for lyrics, credits, license

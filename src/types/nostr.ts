@@ -68,6 +68,7 @@ export interface SavedAlbumInfo {
 
 // Kind 36787 Music Track - Zap split info
 export interface NostrZapSplit {
+  /** A hex public key, or a Lightning address: MSP writes its payees that way. */
   pubkey: string;
   relay?: string;
   splitPercentage: number;
