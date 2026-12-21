@@ -144,6 +144,7 @@ export const parseRssFeed = (xmlString: string): Album => {
     bannerArtUrl: '',
     op3: false,
     unknownChannelElements: captureUnknownElements(channel, ALBUM_CHANNEL_KEYS),
+    namespaces: parseNamespaces(result.rss, channel),
     tracks: []
   };
 
@@ -393,6 +394,22 @@ export function migrateStoredLocations<T extends Pick<BaseChannelData, 'location
     locations: [...(Array.isArray(feed.locations) ? feed.locations : []), ...moved],
     unknownChannelElements: Object.keys(rest).length > 0 ? rest : undefined,
   };
+}
+
+// The xmlns prefixes the feed declares on <rss> and <channel>. An element or
+// attribute that rides on a passthrough keeps its prefix, so the saved feed has to
+// declare it too. podcast and itunes are left out: the generator always writes them.
+function parseNamespaces(...nodes: unknown[]): Record<string, string> | undefined {
+  const namespaces: Record<string, string> = {};
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    for (const [key, uri] of Object.entries(node)) {
+      if (!key.startsWith('@_xmlns:') || !uri) continue;
+      const prefix = key.slice('@_xmlns:'.length);
+      if (prefix !== 'podcast' && prefix !== 'itunes') namespaces[prefix] = String(uri);
+    }
+  }
+  return Object.keys(namespaces).length > 0 ? namespaces : undefined;
 }
 
 // Capture unknown elements from a parsed XML object
@@ -1262,6 +1279,7 @@ export const parsePublisherRssFeed = (xmlString: string): PublisherFeed => {
     ...common,
     medium: 'publisher',
     unknownChannelElements: captureUnknownElements(channel, KNOWN_CHANNEL_KEYS),
+    namespaces: parseNamespaces(result.rss, channel),
     remoteItems: []
   };
 

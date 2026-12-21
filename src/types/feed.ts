@@ -238,6 +238,9 @@ export interface BaseChannelData {
   // Optional so feeds saved before this existed still load.
   locations?: PodcastLocation[];
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 }
 
 // Publisher reference - allows a feed to link to its parent publisher feed
@@ -365,6 +368,9 @@ export interface Album {
 
   // Unknown/unsupported XML elements (preserved for round-trip)
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 
   // Analytics
   op3: boolean;
@@ -430,6 +436,9 @@ export interface PublisherFeed {
 
   // Unknown/unsupported XML elements (preserved for round-trip)
   unknownChannelElements?: Record<string, unknown>;
+  // The xmlns prefixes the imported feed declared, prefix to URI (not podcast and
+  // itunes, which MSP always writes). The generator writes the ones it uses.
+  namespaces?: Record<string, string>;
 
   // Remote items - the feeds this publisher owns
   remoteItems: RemoteItem[];

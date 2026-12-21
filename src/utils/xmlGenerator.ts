@@ -59,61 +59,76 @@ const NAMESPACE_URIS: Record<string, string> = {
   'cc': 'http://creativecommons.org/ns#'
 };
 
+// The prefixes a feed's passthrough uses, and the xmlns declarations it carries itself
+interface UsedNamespaces {
+  prefixes: Set<string>;
+  declared: Record<string, string>;
+}
+
+// podcast and itunes are always declared; xml and xmlns must never be.
+const NEVER_DECLARED = new Set(['podcast', 'itunes', 'xml', 'xmlns']);
+
+const addPrefixOf = (name: string, prefixes: Set<string>): void => {
+  const colonIndex = name.indexOf(':');
+  if (colonIndex <= 0) return;
+  const prefix = name.slice(0, colonIndex);
+  if (!NEVER_DECLARED.has(prefix)) prefixes.add(prefix);
+};
+
 // Collect namespace prefixes from unknown elements recursively
-const collectNamespacePrefixes = (obj: unknown, prefixes: Set<string>): void => {
+const collectNamespacePrefixes = (obj: unknown, used: UsedNamespaces): void => {
   if (!obj || typeof obj !== 'object') return;
 
   if (Array.isArray(obj)) {
     for (const item of obj) {
-      collectNamespacePrefixes(item, prefixes);
+      collectNamespacePrefixes(item, used);
     }
     return;
   }
 
-  const record = obj as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    // Check if key has a namespace prefix (e.g., "content:encoded")
-    const colonIndex = key.indexOf(':');
-    if (colonIndex > 0 && !key.startsWith('@_')) {
-      const prefix = key.slice(0, colonIndex);
-      // Only add if it's not already a known namespace (podcast, itunes)
-      if (prefix !== 'podcast' && prefix !== 'itunes') {
-        prefixes.add(prefix);
-      }
-    }
-    // Recurse into nested objects
-    collectNamespacePrefixes(record[key], prefixes);
+  for (const [key, value] of Object.entries(obj)) {
+    // "content:encoded" is an element, "@_rdf:about" an attribute
+    const name = key.startsWith('@_') ? key.slice(2) : key;
+    if (key.startsWith('@_xmlns:')) used.declared[name.slice('xmlns:'.length)] ??= String(value);
+    else addPrefixOf(name, used.prefixes);
+    collectNamespacePrefixes(value, used);
   }
 };
 
 // Collect all namespaces needed for unknown elements in an album
-const collectAlbumNamespaces = (album: Album): Set<string> => {
-  const prefixes = new Set<string>();
+const collectAlbumNamespaces = (album: Album): UsedNamespaces => {
+  const used: UsedNamespaces = { prefixes: new Set(), declared: {} };
 
-  collectNamespacePrefixes(album.unknownChannelElements, prefixes);
-  collectNamespacePrefixes(album.value?.unknownElements, prefixes);
+  collectNamespacePrefixes(album.unknownChannelElements, used);
+  collectNamespacePrefixes(album.value?.unknownElements, used);
 
   for (const track of album.tracks) {
-    collectNamespacePrefixes(track.unknownItemElements, prefixes);
-    collectNamespacePrefixes(track.value?.unknownElements, prefixes);
+    collectNamespacePrefixes(track.unknownItemElements, used);
+    collectNamespacePrefixes(track.value?.unknownElements, used);
     for (const enclosure of track.alternateEnclosures ?? []) {
-      collectNamespacePrefixes(enclosure.unknownElements, prefixes);
+      collectNamespacePrefixes(enclosure.unknownElements, used);
+      for (const { unknownAttributes } of [enclosure, ...enclosure.sources]) {
+        Object.keys(unknownAttributes ?? {}).forEach(name => addPrefixOf(name, used.prefixes));
+      }
     }
   }
 
-  return prefixes;
+  return used;
 };
 
-// Generate xmlns declarations for additional namespaces
-const generateNamespaceDeclarations = (prefixes: Set<string>): string => {
-  const declarations: string[] = [];
-  for (const prefix of prefixes) {
-    const uri = NAMESPACE_URIS[prefix];
-    if (uri) {
-      declarations.push(`xmlns:${prefix}="${uri}"`);
-    }
-  }
-  return declarations.join(' ');
+// Generate xmlns declarations for the prefixes used. One left undeclared makes a
+// namespace-aware reader refuse the whole feed, so every prefix gets a declaration:
+// the source feed's own URI first, then the common one. The last resort is for a
+// draft stored before MSP kept the URIs, or a source that never declared the prefix.
+const generateNamespaceDeclarations = (
+  { prefixes, declared }: UsedNamespaces,
+  source: Record<string, string> | undefined
+): string => {
+  // A Map, so a prefix such as "constructor" cannot reach Object.prototype
+  const uris = new Map(Object.entries({ ...NAMESPACE_URIS, ...declared, ...source }));
+  return [...prefixes]
+    .map(prefix => `xmlns:${prefix}="${escapeXml(uris.get(prefix) || `https://musicsideproject.com/ns/unknown/${prefix}`)}"`)
+    .join(' ');
 };
 
 // Convert parsed XML object back to XML string (for unknown/unsupported elements)
@@ -683,8 +698,7 @@ export const generateRssFeed = (album: Album): string => {
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
 
   // Collect additional namespaces needed for unknown elements
-  const additionalNamespaces = collectAlbumNamespaces(album);
-  const additionalNsDecl = generateNamespaceDeclarations(additionalNamespaces);
+  const additionalNsDecl = generateNamespaceDeclarations(collectAlbumNamespaces(album), album.namespaces);
 
   // RSS root with namespaces
   const baseNs = 'xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"';
@@ -730,10 +744,9 @@ export const generatePublisherRssFeed = (publisher: PublisherFeed): string => {
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
 
   // Collect additional namespaces needed for unknown elements
-  const prefixes = new Set<string>();
-  if (publisher.unknownChannelElements) {
-    collectNamespacePrefixes(publisher.unknownChannelElements, prefixes);
-  }
+  const used: UsedNamespaces = { prefixes: new Set(), declared: {} };
+  collectNamespacePrefixes(publisher.unknownChannelElements, used);
+  collectNamespacePrefixes(publisher.value?.unknownElements, used);
 
   // <atom:link rel="self"> — the URL the feed claims to live at. Feeds MSP
   // generated never had one, which the W3C validator flags and which costs MSP
@@ -748,9 +761,9 @@ export const generatePublisherRssFeed = (publisher: PublisherFeed): string => {
       : undefined;
   // Must be declared before generateNamespaceDeclarations runs, or the element
   // is emitted against an undeclared prefix and the XML is malformed.
-  if (selfLink) prefixes.add('atom');
+  if (selfLink) used.prefixes.add('atom');
 
-  const additionalNsDecl = generateNamespaceDeclarations(prefixes);
+  const additionalNsDecl = generateNamespaceDeclarations(used, publisher.namespaces);
 
   // RSS root with namespaces
   const baseNs = 'xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"';

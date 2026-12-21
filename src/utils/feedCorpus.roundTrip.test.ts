@@ -312,6 +312,15 @@ for (const { name, xml } of FEEDS) {
       expect(firstDifference(first, second)).toBeNull();
     });
 
+    // An undeclared prefix makes a namespace-aware reader refuse the whole feed.
+    it('declares every prefix it writes', () => {
+      const { counts } = inventory(saveLikeApp(importLikeApp(xml)));
+      const names = [...counts.keys()].map((path) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('@')) + 1));
+      const declared = new Set(names.filter((name) => name.startsWith('xmlns:')).map((name) => name.slice('xmlns:'.length)));
+      const used = names.filter((name) => name.includes(':') && !name.startsWith('xmlns:') && !name.startsWith('xml:'));
+      expect(used.filter((name) => !declared.has(name.slice(0, name.indexOf(':'))))).toEqual([]);
+    });
+
     it('keeps, changes and drops what the snapshot records', () => {
       const imported = importLikeApp(xml);
       expect(report(xml, saveLikeApp(imported), imported.as)).toMatchSnapshot();
