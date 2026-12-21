@@ -14,6 +14,7 @@ Read this before touching Nostr signing, relays, event kinds, or the Nostr Music
 
 - `DEFAULT_RELAYS` and `MUSIC_RELAYS` are in `src/utils/nostrRelay.ts`. The Nostr Music functions default to `MUSIC_RELAYS` (`DEFAULT_RELAYS` + `wss://drops.basspistol.org`). That relay accepts music kinds only: never send kind 0, 30054 or 1063 there.
 - The pointer route asks `relay.damus.io`, `relay.primal.net` and `nos.lol`, the same relays as `DEFAULT_RELAYS` (`api/` cannot import it). `relay.nostr.band` was removed from both (unreachable; sovereign-feeds 2026-11-20, MSP 2026-12-10). The route waits for every relay (5 s timeout each) so it can follow the newest pointer, so one unreachable relay makes every 404 take about 5 s.
+- **A relay's answer is checked, not assumed** (`nostrRelay.ts`). `sendEvent()` counts a publish only on `["OK", <this event's id>, true]` (or a `duplicate:` answer); a NOTICE, an AUTH challenge or an answer about another event is not one, and silence is a failure. `requestEvents()` keeps an event only when it fits the filter (author, kind, `d` tag) and its id and signature are valid. Read events through it, never with a listener of your own: a relay can send any event, and its content becomes a feed, a payee or an image on the page.
 - Kind 36787 carries no description, file size or required duration, so the Save gate's `nostrMusic` target (`getSaveBlockers` in `src/utils/feedChecks.ts`) skips those checks, which lets a round-tripped album republish.
 
 ## The `released` tag
