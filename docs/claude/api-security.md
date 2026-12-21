@@ -16,7 +16,7 @@ Read before changing anything in `api/` that fetches a user-supplied URL, rate-l
 - `POST /api/hosted` is unauthenticated and unlimited; `feedId` is the client's `podcastGuid`, so a squatter can 409 the real owner forever.
 - The admin branch of `api/hosted/[feedId].ts` skips `isValidFeedId`; with the replay above, that allows blob writes outside `feeds/`.
 - Async handlers that `await` and then dispatch by array index can hit the wrong row after a reorder (`handleRefreshArtwork` in `CatalogFeedsSection.tsx`). Dispatch by stable id.
-- `GET /api/hosted/` hydrates every feed before filtering by owner, and accepts NIP-98 from any pubkey.
+- `GET /api/hosted/` reads every feed's meta file to find the caller's own, and accepts NIP-98 from any pubkey.
 
 ## Fetching a user-supplied URL
 

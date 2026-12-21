@@ -125,6 +125,12 @@ describe('parseBoostPayload', () => {
 });
 
 describe('isMspSplit', () => {
+  it('reads a name that is not text as another recipient', () => {
+    for (const name of [7, { a: 1 }, ['MSP 2.0'], true, null]) {
+      expect(isMspSplit(parseBoostPayload(webhookBody({ ...V4VMUSIC_TLV, name }))!)).toBe(false);
+    }
+  });
+
   it('is true when the tlv recipient name is the MSP support recipient', () => {
     expect(isMspSplit(parseBoostPayload(webhookBody(V4VMUSIC_TLV))!)).toBe(true);
   });
@@ -183,6 +189,11 @@ describe('isHelipadTestBoost', () => {
 });
 
 describe('decodeEntities', () => {
+  it('decodes a character number, and leaves one that names no character as written', () => {
+    expect(decodeEntities('&#x1F3B5; &#233;')).toBe('🎵 é');
+    expect(decodeEntities('&#x110000; &#99999999999999999999; &#x10FFFF;')).toBe('&#x110000; &#99999999999999999999; \u{10FFFF}');
+  });
+
   it("decodes the entities feed titles actually carry", () => {
     // Real data: an album called "Various &amp; Assorted" reached the chart with the
     // entity intact, showing the artist their own title misspelled.
@@ -349,6 +360,34 @@ describe('toDerived', () => {
     for (const banned of ['message', 'sender', 'senderName', 'senderId', 'replyAddress']) {
       expect(Object.keys(derived)).not.toContain(banned);
     }
+  });
+});
+
+describe('a boost whose fields hold any JSON', () => {
+  const FIELDS = [
+    'action', 'app_name', 'app_version', 'name', 'podcast', 'episode', 'guid', 'episode_guid', 'feedId', 'url', 'ts',
+    'value_msat', 'value_msat_total', 'message', 'sender_name', 'sender_id', 'reply_address', 'remote_feed_guid',
+    'remote_item_guid', 'boost_link', 'boost_uuid', 'uuid'
+  ];
+  // An object with its own toString is the one JSON value that a template string throws on.
+  const ODD: unknown[] = [{ toString: 0 }, { a: 1 }, ['x'], 7, 1e308, true, null, '', ' ', '\ud800', '&#x110000;'];
+
+  it('is projected, whichever field is odd', () => {
+    for (const odd of ODD) {
+      for (const field of FIELDS) {
+        const boost = parseBoostPayload(webhookBody({ ...V4VMUSIC_TLV, remote_feed_guid: 'f', remote_item_guid: 'i', [field]: odd }))!;
+        expect(() => toDerived(boost), `${field}: ${JSON.stringify(odd)}`).not.toThrow();
+      }
+      const all = Object.fromEntries(FIELDS.map(field => [field, odd]));
+      expect(() => toDerived(parseBoostPayload(webhookBody(all))!), `all: ${JSON.stringify(odd)}`).not.toThrow();
+    }
+  });
+
+  it('goes to the next rung when the better one has no text', () => {
+    const track = (tlv: object) => resolveTrack(parseBoostPayload(webhookBody(tlv))!);
+    const link = V4VMUSIC_TLV.boost_link;
+    expect(track({ ...V4VMUSIC_TLV, remote_feed_guid: { toString: 0 }, remote_item_guid: 'i' }).trackKey).toBe(`link:${link}`);
+    expect(track({ ...V4VMUSIC_TLV, boost_link: { toString: 0 } }).trackSource).not.toBe('boost-link');
   });
 });
 

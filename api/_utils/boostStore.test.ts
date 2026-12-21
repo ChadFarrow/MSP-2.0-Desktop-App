@@ -242,6 +242,27 @@ describe('rebuildWeekFromRaw', () => {
     expect(JSON.parse(write[1] as string)).toHaveLength(3);
   });
 
+  it('keeps the week when an app sent odd values in one record', async () => {
+    mockList.mockResolvedValue(rawBlobs(3));
+    mockFetch.mockImplementation((url: string) => {
+      const i = Number(String(url).split('raw-')[1]);
+      const payload = rawPayload(i);
+      if (i === 1) payload.episode = 'Song &#x110000;';
+      if (i === 2) payload.tlv = JSON.stringify({ name: 7, boost_link: { toString: 0 } });
+      return Promise.resolve({
+        ok: true, status: 200,
+        text: () => Promise.resolve(JSON.stringify({ receivedAt: 1, source: 'webhook', payload }))
+      });
+    });
+
+    expect(await rebuildWeekFromRaw('2025-W35')).toBe(3);
+    const write = mockPut.mock.calls.find(c => String(c[0]).startsWith('boosts/derived/'))!;
+    const written = JSON.parse(write[1] as string) as { index: number; episodeTitle: string; isMspSplit: boolean }[];
+    expect(written.map(r => [r.episodeTitle, r.isMspSplit]).sort()).toEqual([
+      ['Episode 148', false], ['Episode 148', true], ['Song &#x110000;', true]
+    ]);
+  });
+
   it('ignores raw records belonging to a different week', async () => {
     mockList.mockResolvedValue(rawBlobs(2));
     mockFetch.mockImplementation((url: string) => {

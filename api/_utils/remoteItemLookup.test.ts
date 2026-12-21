@@ -42,6 +42,11 @@ describe('lookupRemoteItem', () => {
     expect(await lookupRemoteItem(FEED, ITEM)).toBeNull();
   });
 
+  it('finds nothing for a guid that no address can hold', async () => {
+    expect(await lookupRemoteItem(FEED, '\ud800')).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('gives up quietly on an error, a timeout, or missing credentials', async () => {
     mockFetch.mockRejectedValue(new Error('The operation was aborted'));
     expect(await lookupRemoteItem(FEED, ITEM)).toBeNull();
