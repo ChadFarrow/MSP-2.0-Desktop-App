@@ -10,6 +10,7 @@ import {
   saveHostedFeedInfo,
   createHostedFeed,
   createHostedFeedWithNostr,
+  createHostedFeedWithEmail,
   updateHostedFeed,
   updateHostedFeedWithNostr,
   updateHostedFeedWithEmail,
@@ -18,8 +19,8 @@ import {
   type HostedFeedInfo
 } from './hostedFeed';
 import { checkSignerConnection, hasSigner } from './nostrSigner';
-import { isEmailLoggedIn } from './emailSession';
-import { isRefusal, type HostedOwner } from './claimHostedFeed';
+import { getEmailSession, isEmailLoggedIn } from './emailSession';
+import { createOrClaimHostedFeed, FEED_EXISTS_NOT_OWNED, isRefusal, type HostedOwner } from './claimHostedFeed';
 import { fetchFeedFromUrl, parseRssFeed } from './xmlParser';
 import { generateRssFeed } from './xmlGenerator';
 import { isMspHosted, extractFeedIdFromUrl, fetchCatalogFeedXml, getPlatformHost, sameGuid } from './publisherControl';
@@ -53,6 +54,7 @@ export interface PublishResult {
   catalogHostResults?: FeedUpdateResult[];
   catalogUpdateResults?: FeedUpdateResult[];
   error?: string;
+  // Set when this publish made the feed: its edit token is new and has to be kept.
   hostedInfo?: HostedFeedInfo;
   updatedPublisherFeed?: PublisherFeed;
 }
@@ -109,6 +111,38 @@ async function notifyPodcastIndex(
     return { status: 'failed' };
   }
 }
+
+// The identities this browser can sign a write with. The server accepts a feed's Nostr or
+// email owner without an edit token.
+const signedInOwners = (): HostedOwner[] => [
+  ...(hasSigner() ? ['nostr' as const] : []),
+  ...(isEmailLoggedIn() ? ['email' as const] : [])
+];
+
+const updateAsOwner = (owner: HostedOwner, feedId: string, xml: string, title: string) =>
+  owner === 'nostr'
+    ? updateHostedFeedWithNostr(feedId, xml, title)
+    : updateHostedFeedWithEmail(feedId, xml, title);
+
+// Save as whichever signed-in identity owns the feed. False: none of them does.
+async function updateAsSignedInOwner(feedId: string, xml: string, title: string): Promise<boolean> {
+  for (const owner of signedInOwners()) {
+    try {
+      await updateAsOwner(owner, feedId, xml, title);
+      return true;
+    } catch (err) {
+      if (!isRefusal(err)) throw err;
+    }
+  }
+  return false;
+}
+
+// What this browser records about a feed that a signed-in identity owns.
+const ownerRecord = (owner: HostedOwner | null, nostrPubkey?: string): Partial<HostedFeedInfo> => {
+  if (owner === 'nostr') return { ownerPubkey: nostrPubkey, linkedAt: Date.now() };
+  if (owner === 'email') return { ownerEmailHash: getEmailSession()?.emailHash, emailLinkedAt: Date.now() };
+  return {};
+};
 
 // Check if a catalog feed needs to be hosted (no credentials or feed doesn't exist)
 function needsHosting(item: RemoteItem): boolean {
@@ -345,21 +379,8 @@ export async function processCatalogFeed(
         // No usable record. That record lives in one site address's localStorage,
         // so an album saved on another address (or in another browser) arrives here
         // with none — but the server accepts its Nostr or email owner without one.
-        const owners: HostedOwner[] = [
-          ...(hasSigner() ? ['nostr' as const] : []),
-          ...(isEmailLoggedIn() ? ['email' as const] : [])
-        ];
-        for (const owner of owners) {
-          try {
-            if (owner === 'nostr') await updateHostedFeedWithNostr(feedId, updatedXml, feedTitle);
-            else await updateHostedFeedWithEmail(feedId, updatedXml, feedTitle);
-            updated = true;
-            break;
-          } catch (ownerErr) {
-            if (!isRefusal(ownerErr)) throw ownerErr;
-          }
-        }
-        if (!updated && owners.length > 0) {
+        updated = await updateAsSignedInOwner(feedId, updatedXml, feedTitle);
+        if (!updated && signedInOwners().length > 0) {
           return { title: feedTitle, feedGuid: item.feedGuid, status: 'skipped', message: 'Not owned by your signed-in account' };
         }
       }
@@ -520,6 +541,7 @@ export async function publishPublisherFeed(
 
   let hostedInfo: HostedFeedInfo;
   let feedUrl: string;
+  let newFeed = false;
 
   try {
     // Use the updated publisher feed with new catalog URLs and updated lastBuildDate
@@ -533,77 +555,44 @@ export async function publishPublisherFeed(
 
       if (isNostrLinked && hasSigner()) {
         await updateHostedFeedWithNostr(existingInfo.feedId, xml, title);
-      } else {
+      } else if (existingInfo.editToken) {
         await updateHostedFeed(existingInfo.feedId, existingInfo.editToken, xml, title);
+      } else if (!(await updateAsSignedInOwner(existingInfo.feedId, xml, title))) {
+        // No token in the record: the feed was opened from an account, or claimed by one
+        throw new Error(FEED_EXISTS_NOT_OWNED);
       }
 
       hostedInfo = { ...existingInfo, lastUpdated: Date.now() };
       saveHostedFeedInfo(podcastGuid, hostedInfo);
       feedUrl = buildHostedUrl(existingInfo.feedId);
     } else {
-      // Create new feed
+      // Create new feed, owned by the signed-in identity when there is one. When it is
+      // on MSP already (saved from another browser), save it as that owner.
       const editToken = generateEditToken();
-      const shouldLinkNostr = linkNostr && nostrPubkey && hasSigner();
+      const newOwner: HostedOwner | null =
+        linkNostr && nostrPubkey && hasSigner() ? 'nostr' : isEmailLoggedIn() ? 'email' : null;
+      const create =
+        newOwner === 'nostr' ? createHostedFeedWithNostr
+          : newOwner === 'email' ? createHostedFeedWithEmail
+            : createHostedFeed;
 
-      try {
-        let result;
-        if (shouldLinkNostr) {
-          result = await createHostedFeedWithNostr(xml, title, podcastGuid, editToken);
-          hostedInfo = {
-            feedId: result.feedId,
-            editToken,
-            createdAt: Date.now(),
-            lastUpdated: Date.now(),
-            ownerPubkey: nostrPubkey,
-            linkedAt: Date.now()
-          };
-        } else {
-          result = await createHostedFeed(xml, title, podcastGuid, editToken);
-          hostedInfo = {
-            feedId: result.feedId,
-            editToken,
-            createdAt: Date.now(),
-            lastUpdated: Date.now()
-          };
-        }
+      const outcome = await createOrClaimHostedFeed({
+        create: () => create(xml, title, podcastGuid, editToken),
+        owners: signedInOwners(),
+        update: owner => updateAsOwner(owner, podcastGuid, xml, title)
+      });
 
-        saveHostedFeedInfo(podcastGuid, hostedInfo);
-        feedUrl = result.url;
-      } catch (createErr) {
-        const errMsg = createErr instanceof Error ? createErr.message : '';
-
-        // Handle 409 Conflict - feed already exists
-        if (errMsg.includes('already exists') || errMsg.includes('409')) {
-          // If user is logged in with Nostr, try to update via Nostr auth
-          if (nostrPubkey && hasSigner()) {
-            try {
-              await updateHostedFeedWithNostr(podcastGuid, xml, title);
-              // Success - create local hostedInfo without edit token
-              hostedInfo = {
-                feedId: podcastGuid,
-                editToken: '', // We don't have the token, but Nostr works
-                createdAt: Date.now(),
-                lastUpdated: Date.now(),
-                ownerPubkey: nostrPubkey,
-                linkedAt: Date.now()
-              };
-              saveHostedFeedInfo(podcastGuid, hostedInfo);
-              feedUrl = buildHostedUrl(podcastGuid);
-            } catch {
-              // Nostr update also failed - feed exists but user doesn't have access
-              throw new Error(
-                'This feed already exists on MSP. If you are the owner, use the Restore option in the Save dialog to recover your credentials, or log in with the Nostr identity linked to this feed.'
-              );
-            }
-          } else {
-            throw new Error(
-              'This feed already exists on MSP. Use the Restore option in the Save dialog to recover your edit credentials.'
-            );
-          }
-        } else {
-          throw createErr;
-        }
-      }
+      const created = outcome.kind === 'created';
+      newFeed = created;
+      hostedInfo = {
+        feedId: created ? outcome.result.feedId : podcastGuid,
+        editToken: created ? editToken : '', // The owner's identity stands in for the token
+        createdAt: Date.now(),
+        lastUpdated: Date.now(),
+        ...ownerRecord(created ? newOwner : outcome.owner, nostrPubkey)
+      };
+      saveHostedFeedInfo(podcastGuid, hostedInfo);
+      feedUrl = created ? outcome.result.url : buildHostedUrl(podcastGuid);
     }
   } catch (err) {
     return {
@@ -656,7 +645,7 @@ export async function publishPublisherFeed(
     piPageUrl: piResult.pageUrl,
     catalogHostResults,
     catalogUpdateResults,
-    hostedInfo,
+    ...(newFeed && { hostedInfo }),
     updatedPublisherFeed
   };
 }

@@ -5,7 +5,7 @@
 // or on new.musicsideproject.com has no record on musicsideproject.com. Without the
 // record the Save modal takes the create path, and the server answers 409. The server
 // already accepts a PUT from the feed's Nostr or email owner with no edit token, so
-// that is what we retry with. publisherPublish.ts does the Nostr-only version of this.
+// that is what we retry with. The Save modal and the publisher publish (publisherPublish.ts) both use this.
 import type { HostedFeedError } from './hostedFeed';
 
 export type HostedOwner = 'nostr' | 'email';
