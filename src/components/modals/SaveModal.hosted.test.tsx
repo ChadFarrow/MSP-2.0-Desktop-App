@@ -4,9 +4,10 @@ import { save, message } from '@tauri-apps/plugin-dialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 import { SaveModal } from './SaveModal';
 import { generateTestAlbum } from '../../utils/testData';
+import * as nostrSigner from '../../utils/nostrSigner';
 import { pendingHostedStorage } from '../../utils/storage';
 import type { Album } from '../../types/feed';
-import { getHostedFeedInfo, saveHostedFeedInfo, clearHostedFeedInfo, updateHostedFeed, createHostedFeed } from '../../utils/hostedFeed';
+import { getHostedFeedInfo, saveHostedFeedInfo, clearHostedFeedInfo, updateHostedFeed, createHostedFeed, createHostedFeedWithNostr } from '../../utils/hostedFeed';
 
 let user: { pubkey: string } | null = null;
 vi.mock('../../store/nostrStore', () => ({
@@ -24,7 +25,8 @@ vi.mock('../../utils/hostedFeed', async importOriginal => ({
   saveHostedFeedInfo: vi.fn(),
   clearHostedFeedInfo: vi.fn(),
   updateHostedFeed: vi.fn(),
-  createHostedFeed: vi.fn()
+  createHostedFeed: vi.fn(),
+  createHostedFeedWithNostr: vi.fn()
 }));
 
 const GUID = '9b2c1f4e-1111-4222-8333-444455556666';
@@ -39,7 +41,7 @@ const onClose = vi.fn();
 
 function openHosted(changes: Partial<Album> = {}) {
   const album = { ...generateTestAlbum(), podcastGuid: GUID, ...changes };
-  render(<SaveModal onClose={onClose} album={album} isDirty={false} isLoggedIn={false} />);
+  render(<SaveModal onClose={onClose} album={album} isDirty={false} isLoggedIn={!!user} />);
   fireEvent.click(screen.getByRole('button', { name: /Save Destination/ }));
   fireEvent.click(screen.getByRole('option', { name: /Host on MSP/ }));
 }
@@ -67,6 +69,7 @@ beforeEach(() => {
   vi.mocked(getHostedFeedInfo).mockReset().mockReturnValue(null);
   vi.mocked(saveHostedFeedInfo).mockReset();
   vi.mocked(createHostedFeed).mockReset();
+  vi.mocked(createHostedFeedWithNostr).mockReset();
   vi.mocked(updateHostedFeed).mockReset().mockResolvedValue({ success: true });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
     requests.push(`${init.method ?? 'GET'} ${url}`);
@@ -340,18 +343,22 @@ describe('Unlink', () => {
   });
 });
 
-describe('a new feed of a signed-in person whose signer does not answer', () => {
-  it('is saved with its token, and its record names no owner', async () => {
+describe('the record of a new feed of a signed-in person', () => {
+  it.each([
+    ['names the account when its signer answered', true, 'a'.repeat(64)],
+    ['names no owner when there is no signer, because MSP got none', false, undefined]
+  ])('%s', async (_name, signer, owner) => {
     user = { pubkey: 'a'.repeat(64) };
-    vi.mocked(createHostedFeed).mockResolvedValue({ feedId: GUID, editToken: TOKEN, url: '', blobUrl: '' });
+    vi.spyOn(nostrSigner, 'hasSigner').mockReturnValue(signer);
+    for (const create of [createHostedFeed, createHostedFeedWithNostr]) vi.mocked(create).mockResolvedValue({ feedId: GUID, editToken: TOKEN, url: '', blobUrl: '' });
     openHosted();
     fireEvent.click(screen.getByLabelText(/I have saved my edit token/));
     upload();
-    await waitFor(() => expect(createHostedFeed).toHaveBeenCalled());
     await waitFor(() => expect(saveHostedFeedInfo).toHaveBeenCalled());
     const record = vi.mocked(saveHostedFeedInfo).mock.calls.at(-1)![1];
+    expect(record.ownerPubkey).toBe(owner);
     expect(record.editToken).not.toBe('');
-    expect(record.ownerPubkey).toBeUndefined();
+    expect(createHostedFeedWithNostr).toHaveBeenCalledTimes(signer ? 1 : 0);
   });
 });
 
