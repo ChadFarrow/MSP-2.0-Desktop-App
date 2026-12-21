@@ -134,6 +134,9 @@ async function convertNostrTrackToTrack(
   track.title = nostrTrack.title;
   track.enclosureUrl = nostrTrack.url;
   track.trackNumber = nostrTrack.trackNumber || fallbackNumber;
+  // The artist's own number, as an RSS import sets it: without it, REMOVE_TRACK reads the
+  // track as not numbered and closes the gap (4 and 6 become 1 and 2).
+  track.episode = track.trackNumber;
   track.guid = nostrTrack.dTag;
 
   // Build description from content
