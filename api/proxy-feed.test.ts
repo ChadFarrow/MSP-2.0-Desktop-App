@@ -370,6 +370,16 @@ describe('/api/proxy-feed', () => {
       expect(headerValue(res, 'X-Content-Type-Options')).toBe('nosniff');
     });
 
+    it('serves the feed bytes under a sandboxed CSP', async () => {
+      serve({ [SELF_HOSTED]: () => textResponse(RSS) });
+      const { default: handler } = await import('./proxy-feed');
+      const { req, res } = createMockReqRes('GET', { url: SELF_HOSTED });
+      await handler(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(headerValue(res, 'Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    });
+
     it('does not hand out a wildcard CORS origin', async () => {
       serve({ [SELF_HOSTED]: () => textResponse(RSS) });
       const { default: handler } = await import('./proxy-feed');
