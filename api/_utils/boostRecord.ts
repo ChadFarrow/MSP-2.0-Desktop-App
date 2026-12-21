@@ -205,9 +205,14 @@ const MESSAGE_TRACK_RE = /["“”]([^"“”]{1,200})["“”]\s+by\s+(.{1,200}
  * document, so there is nothing to gain from a full entity table.
  */
 export function decodeEntities(value: string): string {
+  // A number past the last code point names no character, and fromCodePoint throws on it.
+  // The text is a listener's, so it stays as written: a throw here would stop the
+  // rebuild of the whole week that holds the record.
+  const character = (reference: string, code: number) =>
+    code <= 0x10ffff ? String.fromCodePoint(code) : reference;
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);/gi, (reference, hex) => character(reference, parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (reference, dec) => character(reference, Number(dec)))
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
@@ -249,7 +254,11 @@ function resolveActionName(outerAction: unknown, tlvAction: unknown): ActionName
   return 'unknown';
 }
 
-/** Parse the `tlv` string. A malformed or absent one yields {} — never a lost boost. */
+/**
+ * Parse the `tlv` string. A malformed or absent one yields {} — never a lost boost.
+ * The type is what apps should write, not a check: a field can hold any JSON, so read
+ * each one with asString()/asNumber(). A throw stops the rebuild of the whole week.
+ */
 function parseTlv(raw: unknown): HelipadTlv {
   const text = asString(raw);
   if (!text) return {};
@@ -334,7 +343,7 @@ export function isMspSplit(boost: ParsedBoost): boolean {
   // Trimmed and case-folded: the boosting app copies this string out of the feed's
   // value block, and a stray space would silently drop a genuine split from the chart.
   // Nothing else plausibly collides with "msp 2.0", so the tolerance is free.
-  return (boost.tlv.name ?? '').trim().toLowerCase() === MSP_SUPPORT_RECIPIENT_NAME.toLowerCase();
+  return (asString(boost.tlv.name) ?? '').trim().toLowerCase() === MSP_SUPPORT_RECIPIENT_NAME.toLowerCase();
 }
 
 function extractFromMessage(message: string): { title: string; artist: string } | null {
@@ -357,13 +366,16 @@ function extractFromMessage(message: string): { title: string; artist: string } 
  */
 export function resolveTrack(boost: ParsedBoost): TrackResolution {
   const { tlv } = boost;
+  const feedGuid = asString(tlv.remote_feed_guid);
+  const itemGuid = asString(tlv.remote_item_guid);
+  const boostLink = asString(tlv.boost_link);
   const fromMessage = extractFromMessage(boost.message);
   const hasMessageTitle = fromMessage !== null;
 
-  if (tlv.remote_feed_guid && tlv.remote_item_guid) {
+  if (feedGuid && itemGuid) {
     return {
       trackSource: 'remote-guid',
-      trackKey: `guid:${tlv.remote_feed_guid}:${tlv.remote_item_guid}`,
+      trackKey: `guid:${feedGuid}:${itemGuid}`,
       trackTitle: boost.remoteEpisode ? decodeEntities(boost.remoteEpisode) : fromMessage?.title,
       trackArtist: boost.remotePodcast ? decodeEntities(boost.remotePodcast) : fromMessage?.artist,
       hasMessageTitle
@@ -380,17 +392,17 @@ export function resolveTrack(boost: ParsedBoost): TrackResolution {
     };
   }
 
-  if (tlv.boost_link) {
+  if (boostLink) {
     return {
       trackSource: 'boost-link',
-      trackKey: `link:${tlv.boost_link}`,
+      trackKey: `link:${boostLink}`,
       trackTitle: fromMessage?.title,
       trackArtist: fromMessage?.artist,
       hasMessageTitle
     };
   }
 
-  if (asNumber(tlv.ts) !== undefined && (tlv.guid || tlv.episode_guid)) {
+  if (asNumber(tlv.ts) !== undefined && (asString(tlv.guid) || asString(tlv.episode_guid))) {
     return { trackSource: 'timesplit', hasMessageTitle };
   }
 

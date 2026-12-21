@@ -14,10 +14,26 @@ import { extractPodcastMedium, isWellFormedRss } from '../_utils/xmlUtils.js';
 import { applyCors } from '../_utils/cors.js';
 import { parseEmailAuthHeader } from '../_utils/emailAuth.js';
 import { addFeedToAccount } from '../_utils/accountStore.js';
+import { listAll, type BlobFile } from '../_utils/blobList.js';
 
 // Generate a secure edit token
 function generateEditToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+/**
+ * The meta files of the feeds that one Nostr key owns. A file that can't be read names
+ * no owner here.
+ */
+async function ownedBy(pubkey: string, metaFiles: BlobFile[]): Promise<BlobFile[]> {
+  const owners = await Promise.all(metaFiles.map(async (file): Promise<string | undefined> => {
+    try {
+      return (await (await fetch(file.url)).json()).ownerPubkey;
+    } catch {
+      return undefined;
+    }
+  }));
+  return metaFiles.filter((_, i) => owners[i] === pubkey);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -54,8 +70,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     try {
-      const { blobs } = await list({ prefix: 'feeds/' });
-      const metaBlobs = blobs.filter(b => b.pathname.endsWith('.meta.json'));
+      // Every page: a feed has up to 12 files here (XML, meta, 10 backups), so one page
+      // of 1,000 ends before the hundredth busy feed.
+      const blobs = await listAll('feeds/');
+      const allMetaBlobs = blobs.filter(b => b.pathname.endsWith('.meta.json'));
+      // The small meta file says whose a feed is, so nobody else's XML is read and nobody
+      // else's Podcast Index id looked up.
+      const metaBlobs = isAdmin || !userPubkey ? allMetaBlobs : await ownedBy(userPubkey, allMetaBlobs);
       const xmlBlobs = blobs.filter(b => b.pathname.endsWith('.xml') && !b.pathname.includes('.backup.'));
 
       let feeds = await Promise.all(

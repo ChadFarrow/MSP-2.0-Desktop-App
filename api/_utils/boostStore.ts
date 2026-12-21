@@ -25,7 +25,8 @@
  *     by the caller. There is no previous version to merge with, so there is nothing a
  *     stale read could corrupt.
  */
-import { put, list } from '@vercel/blob';
+import { put } from '@vercel/blob';
+import { listAll } from './blobList.js';
 import type { BoostSource, DerivedBoost, ParsedBoost } from './boostRecord.js';
 import { BOOSTBOX_CUTOVER, isoWeekKey, monthKey, parseBoostPayload, recordKey, toDerived } from './boostRecord.js';
 
@@ -82,18 +83,6 @@ export interface StoreResult {
   duplicates: number;
   /** Records stored in each week whose derived file was rewritten. */
   weekSizes: Record<string, number>;
-}
-
-/** Page through every blob under a prefix. list() caps at 1000 per call. */
-async function listAll(prefix: string): Promise<{ pathname: string; url: string }[]> {
-  const found: { pathname: string; url: string }[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await list({ prefix, cursor });
-    found.push(...page.blobs.map(b => ({ pathname: b.pathname, url: b.url })));
-    cursor = page.hasMore ? page.cursor : undefined;
-  } while (cursor);
-  return found;
 }
 
 async function fetchJson<T>(url: string): Promise<T | null> {
