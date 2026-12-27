@@ -70,6 +70,7 @@ describe('FeedSidebar', () => {
     const remove = screen.getByRole('button', { name: 'Delete First' });
     expect(fireEvent.keyDown(remove, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(remove, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(remove, { key: 'Tab', repeat: true })).toBe(true);
   });
 
   it('opens a feed with its own button', async () => {

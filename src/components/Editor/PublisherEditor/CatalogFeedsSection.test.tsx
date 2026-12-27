@@ -64,6 +64,7 @@ describe('CatalogFeedsSection search result', () => {
     // A held Enter must not go on to the next feed.
     expect(fireEvent.keyDown(first, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(second, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(second, { key: 'Tab', repeat: true })).toBe(true);
     fireEvent.click(first);
     expect(second).toHaveFocus();
     expect(second.parentElement).toHaveTextContent('Other album');

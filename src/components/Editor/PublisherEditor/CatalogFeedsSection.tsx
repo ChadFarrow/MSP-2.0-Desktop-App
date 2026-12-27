@@ -204,8 +204,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     const at = buttons.indexOf(e.currentTarget as HTMLElement);
     focusAfterKey(e, buttons[at + 1] ?? buttons[at - 1] ?? fallback);
   };
-  // A held Enter presses again and again, and the focus is on the next Add by then.
-  const oncePerPress = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
+  // A held Enter presses again and again, and the focus is on the next Add by then. Only
+  // Enter: a held Tab or arrow must go on.
+  const oncePerPress = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
   // Add feed from My MSP Feeds
   const handleAddFromMyFeeds = (feed: MspFeed, e: MouseEvent) => {
@@ -382,7 +383,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
             placeholder="Search by name, ID, or podcastindex.org URL..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSearch()}
+            onKeyDown={e => e.key === 'Enter' && !e.repeat && handleSearch()}
             style={{ flex: 1 }}
           />
           <button
@@ -541,6 +542,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
             <button
               ref={browseRef}
               className="btn btn-secondary"
+              onKeyDown={oncePerPress}
               onClick={handleFetchMyFeeds}
               disabled={loadingMyFeeds}
               style={{ marginBottom: '12px' }}

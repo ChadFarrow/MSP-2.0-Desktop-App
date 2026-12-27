@@ -117,7 +117,8 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
                   aria-label={confirming ? `Confirm? Delete ${title}` : `Delete ${title}`}
                   onClick={() => handleDelete(feed)}
                   // A held Enter presses a button again and again: it must not confirm by itself.
-                  onKeyDown={e => { if (e.repeat) e.preventDefault(); }}
+                  // Only Enter: a held Tab must go on.
+                  onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}
                   title={confirming ? 'Click to confirm delete' : 'Delete feed'}
                 >
                   {confirming ? 'Confirm?' : '×'}
