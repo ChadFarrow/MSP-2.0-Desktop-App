@@ -1,6 +1,6 @@
 import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { useDialogFocus } from './useDialogFocus';
+import { useDialogFocus, useScrollByKey } from './useDialogFocus';
 
 interface ModalWrapperProps {
   isOpen: boolean;
@@ -29,9 +29,11 @@ function Dialog({
   style = {}
 }: Omit<ModalWrapperProps, 'isOpen'>) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   // Names the dialog for screen readers (aria-labelledby on .modal).
   const titleId = useId();
   useDialogFocus(modalRef, onClose);
+  useScrollByKey(contentRef);
 
   return (
     <div className="modal-overlay" onClick={onClose} style={style}>
@@ -53,7 +55,8 @@ function Dialog({
           </div>
           <button className="btn btn-icon" onClick={onClose} aria-label="Close">&#10005;</button>
         </div>
-        <div className="modal-content">
+        {/* The offset keeps the focus ring inside: .modal cuts off what stands out. */}
+        <div className="modal-content" ref={contentRef} style={{ outlineOffset: '-2px' }}>
           {children}
         </div>
         {footer && (

@@ -86,7 +86,7 @@ button.feed-sidebar-delete:focus-visible {
 }
 
 [data-theme="light"] .feed-sidebar-type.album {
-  color: #1d4ed8;
+  color: #1e40af;
 }
 
 [data-theme="light"] .feed-sidebar-type.video {
@@ -94,5 +94,5 @@ button.feed-sidebar-delete:focus-visible {
 }
 
 [data-theme="light"] .feed-sidebar-type.publisher {
-  color: #6d28d9;
+  color: #5b21b6;
 }

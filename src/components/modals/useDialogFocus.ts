@@ -11,6 +11,26 @@ function focusableIn(root: HTMLElement): HTMLElement[] {
   );
 }
 
+/**
+ * Lets the arrow keys scroll `boxRef` when its text is longer than the box and no
+ * control in it can take the focus. Chrome and Firefox make such a box a Tab stop
+ * by themselves; Safari and the web view of the desktop app do not.
+ */
+export function useScrollByKey(boxRef: RefObject<HTMLElement | null>) {
+  // On each render, because the content can change with it.
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const update = () => {
+      if (box.scrollHeight > box.clientHeight && focusableIn(box).length === 0) box.tabIndex = 0;
+      else box.removeAttribute('tabindex');
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  });
+}
+
 /** The dialog in front: the last one in the page, because each one covers those before it. */
 function isInFront(dialog: HTMLElement): boolean {
   const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
