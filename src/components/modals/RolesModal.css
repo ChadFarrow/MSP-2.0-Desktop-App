@@ -1,0 +1,27 @@
+/* Wider than the other dialogs, and one plain panel: a grid of 250px columns. */
+.modal.roles-modal {
+  max-width: 900px;
+  max-height: 80vh;
+  border: none;
+  overflow: auto;
+}
+
+.roles-modal .modal-header {
+  padding: 24px 24px 20px;
+  border-bottom: none;
+}
+
+.roles-modal .modal-header h2 {
+  font-size: 1.5em;
+  font-weight: bold;
+}
+
+.roles-modal .modal-header .btn-icon {
+  font-size: 20px;
+}
+
+.roles-modal .modal-content {
+  flex: none;
+  padding: 0 24px 24px;
+  overflow: visible;
+}

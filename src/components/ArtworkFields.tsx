@@ -1,5 +1,6 @@
+import { useId } from 'react';
 import { FIELD_INFO } from '../data/fieldInfo';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 import { LargerImageOffer } from './LargerImageOffer';
 
 interface ArtworkFieldsProps {
@@ -25,11 +26,14 @@ export function ArtworkFields({
   titlePlaceholder = 'Image description',
   previewAlt = 'Image preview'
 }: ArtworkFieldsProps) {
+  const id = useId();
   return (
     <div className="form-grid">
       <div className="form-group">
-        <label className="form-label">{urlLabel} <span className="required">*</span><InfoIcon text={urlInfo} /></label>
+        <FieldLabel htmlFor={`${id}-imageUrl`} info={urlInfo}>{urlLabel} <span className="required" aria-hidden="true">*</span></FieldLabel>
         <input
+          id={`${id}-imageUrl`}
+          aria-required="true"
           type="url"
           className="form-input"
           placeholder={urlPlaceholder}
@@ -39,8 +43,9 @@ export function ArtworkFields({
         <LargerImageOffer url={imageUrl} label={urlLabel.replace(/ URL$/, '')} onUse={url => onUpdate('imageUrl', url)} />
       </div>
       <div className="form-group">
-        <label className="form-label">Image Title<InfoIcon text={FIELD_INFO.imageTitle} /></label>
+        <FieldLabel htmlFor={`${id}-imageTitle`} info={FIELD_INFO.imageTitle}>Image Title</FieldLabel>
         <input
+          id={`${id}-imageTitle`}
           type="text"
           className="form-input"
           placeholder={titlePlaceholder}
@@ -49,8 +54,9 @@ export function ArtworkFields({
         />
       </div>
       <div className="form-group">
-        <label className="form-label">Image Description<InfoIcon text={FIELD_INFO.imageDescription} /></label>
+        <FieldLabel htmlFor={`${id}-imageDescription`} info={FIELD_INFO.imageDescription}>Image Description</FieldLabel>
         <input
+          id={`${id}-imageDescription`}
           type="text"
           className="form-input"
           placeholder="Optional description"

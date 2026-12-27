@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import type { PublisherReference } from '../../types/feed';
 import type { FeedAction } from '../../store/feedStore';
 import { FIELD_INFO } from '../../data/fieldInfo';
-import { InfoIcon } from '../InfoIcon';
+import { FieldLabel } from '../FieldLabel';
+import { LiveStatus } from '../LiveStatus';
 import { Section } from '../Section';
 import { apiFetch } from '../../utils/api';
 
@@ -120,8 +121,10 @@ export function PublisherLookupSection({ publisher, dispatch }: PublisherLookupS
         Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
       </p>
       <div className="form-group">
-        <label className="form-label">Publisher Feed URL<InfoIcon text={FIELD_INFO.publisherUrl} /></label>
+        <FieldLabel htmlFor="album-publisherUrl" info={FIELD_INFO.publisherUrl}>Publisher Feed URL</FieldLabel>
         <input
+          id="album-publisherUrl"
+          aria-describedby="album-publisherUrl-status"
           type="url"
           className="form-input"
           placeholder="https://example.com/publisher-feed.xml"
@@ -136,52 +139,54 @@ export function PublisherLookupSection({ publisher, dispatch }: PublisherLookupS
             }
           })}
         />
-        {publisherLookup.loading && (
-          <p style={{ color: 'var(--text-tertiary)', marginTop: '8px', fontSize: '12px' }}>
-            Looking up feed in Podcast Index...
-          </p>
-        )}
-        {publisherLookup.error && (
-          <div style={{ marginTop: '8px' }}>
-            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
-              ⚠ {publisherLookup.error}
+        <LiveStatus id="album-publisherUrl-status">
+          {publisherLookup.loading && (
+            <p style={{ color: 'var(--text-tertiary)', marginTop: '8px', fontSize: '12px' }}>
+              Looking up feed in Podcast Index...
             </p>
-            {publisherLookup.error === 'Feed not found in Podcast Index' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  className="btn btn-secondary"
-                  onClick={handleSubmitToPI}
-                  disabled={piSubmitting}
-                  style={{ fontSize: '12px', padding: '6px 12px' }}
-                >
-                  {piSubmitting ? 'Submitting...' : 'Submit to Podcast Index'}
-                </button>
-                {piSubmitResult && (
-                  <span style={{
-                    color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                    fontSize: '12px'
-                  }}>
-                    {piSubmitResult.message}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-        {publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
-            {publisherLookup.feedImage && (
-              <img
-                src={publisherLookup.feedImage}
-                alt=""
-                style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover' }}
-              />
-            )}
-            <p style={{ color: 'var(--success)', fontSize: '12px', margin: 0 }}>
-              ✓ Found: {publisherLookup.feedTitle || 'Publisher Feed'}
-            </p>
-          </div>
-        )}
+          )}
+          {publisherLookup.error && (
+            <div style={{ marginTop: '8px' }}>
+              <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
+                ⚠ {publisherLookup.error}
+              </p>
+              {publisherLookup.error === 'Feed not found in Podcast Index' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    className="btn btn-secondary"
+                    onClick={handleSubmitToPI}
+                    disabled={piSubmitting}
+                    style={{ fontSize: '12px', padding: '6px 12px' }}
+                  >
+                    {piSubmitting ? 'Submitting...' : 'Submit to Podcast Index'}
+                  </button>
+                  {piSubmitResult && (
+                    <span style={{
+                      color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                      fontSize: '12px'
+                    }}>
+                      {piSubmitResult.success ? '✓' : '⚠'} {piSubmitResult.message}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
+              {publisherLookup.feedImage && (
+                <img
+                  src={publisherLookup.feedImage}
+                  alt=""
+                  style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover' }}
+                />
+              )}
+              <p style={{ color: 'var(--success)', fontSize: '12px', margin: 0 }}>
+                ✓ Found: {publisherLookup.feedTitle || 'Publisher Feed'}
+              </p>
+            </div>
+          )}
+        </LiveStatus>
       </div>
     </Section>
   );

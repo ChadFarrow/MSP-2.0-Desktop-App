@@ -1,0 +1,8 @@
+/* The text of a field's name, its "*" and its beta tag keep the spacing that
+   they had as direct children of .form-label. */
+.field-label > label,
+.field-label > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}

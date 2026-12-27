@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../../utils/urlValidation';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../../utils/verifyFeedUrl';
+import { LiveStatus } from '../../LiveStatus';
 import { Section } from '../../Section';
 import { generatePublisherRssFeed, downloadXml } from '../../../utils/xmlGenerator';
 import { safeFileName, toFileNamePart } from '../../../utils/downloadName';
@@ -204,6 +205,9 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
+              aria-label="Publisher feed URL to submit"
+              aria-invalid={!!selfHostedUrlError}
+              aria-describedby="reminder-url-status"
               value={selfHostedUrl}
               onChange={(e) => {
                 setSelfHostedUrl(normalizeFeedUrl(e.target.value));
@@ -215,7 +219,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
                 flex: 1,
                 padding: '8px 12px',
                 borderRadius: '4px',
-                border: `1px solid ${selfHostedUrlError ? 'var(--error, #ef4444)' : 'var(--border-color)'}`,
+                border: `1px solid ${selfHostedUrlError ? 'var(--error, #ef4444)' : 'var(--field-border, var(--border-color))'}`,
                 backgroundColor: 'var(--bg-secondary)',
                 color: 'var(--text-primary)',
                 fontSize: '13px',
@@ -230,21 +234,23 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
               {isSubmitting ? 'Submitting...' : bypassVerify ? 'Submit anyway' : 'Submit to PI'}
             </button>
           </div>
-          {selfHostedUrlError && (
-            <p style={{ color: 'var(--error, #ef4444)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>
-              {selfHostedUrlError}
-            </p>
-          )}
-          {piResult && (
-            <p style={{
-              color: piResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-              fontSize: '13px',
-              marginTop: '8px',
-              margin: '8px 0 0 0'
-            }}>
-              {piResult.success ? '✓ ' : ''}{piResult.message}
-            </p>
-          )}
+          <LiveStatus id="reminder-url-status">
+            {selfHostedUrlError && (
+              <p style={{ color: 'var(--error, #ef4444)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>
+                {selfHostedUrlError}
+              </p>
+            )}
+            {piResult && (
+              <p style={{
+                color: piResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                fontSize: '13px',
+                marginTop: '8px',
+                margin: '8px 0 0 0'
+              }}>
+                {piResult.success ? '✓ ' : '⚠ '}{piResult.message}
+              </p>
+            )}
+          </LiveStatus>
         </div>
 
         {isAlreadyHosted && existingInfo && (
@@ -254,7 +260,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
               href={buildHostedUrl(existingInfo.feedId)}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: '#ff9900' }}
+              style={{ color: 'var(--warning)' }}
             >
               {buildHostedUrl(existingInfo.feedId)}
             </a>
@@ -267,7 +273,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
             fontSize: '13px',
             marginTop: '8px'
           }}>
-            {result.success ? '✓ ' : ''}{result.message}
+            {result.success ? '✓ ' : '⚠ '}{result.message}
             {result.url && (
               <>
                 {' '}
@@ -275,7 +281,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
                   href={result.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: '#ff9900' }}
+                  style={{ color: 'var(--warning)' }}
                 >
                   View Feed
                 </a>

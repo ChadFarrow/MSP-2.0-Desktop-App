@@ -295,23 +295,24 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       {!isPublishing && (
         <div style={{ marginBottom: '16px' }}>
           {publisherFeed.remoteItems.length > 0 && (
-            <label style={{
+            <div style={{
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
               marginBottom: '8px',
-              cursor: 'pointer',
               fontSize: '14px'
             }}>
-              <input
-                type="checkbox"
-                checked={updateCatalogFeeds}
-                onChange={(e) => setUpdateCatalogFeeds(e.target.checked)}
-                style={{ width: '16px', height: '16px' }}
-              />
-              <span>Add publisher references to catalog feeds</span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={updateCatalogFeeds}
+                  onChange={(e) => setUpdateCatalogFeeds(e.target.checked)}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <span>Add publisher references to catalog feeds</span>
+              </label>
               <InfoIcon text="Adds a <podcast:publisher> tag to each catalog feed, linking them back to this publisher feed. MSP-hosted feeds you own are updated automatically. Other feeds are skipped: get their new version from Download Catalog and upload it to their host." />
-            </label>
+            </div>
           )}
 
         </div>
@@ -461,7 +462,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
         }}>
           {/* Feed URL */}
           <div style={{ marginBottom: '12px' }}>
-            <label style={{
+            <label htmlFor="publish-feedUrl" style={{
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
@@ -476,7 +477,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   fontSize: '11px',
                   padding: '2px 6px',
                   backgroundColor: 'rgba(139, 92, 246, 0.2)',
-                  color: '#a78bfa',
+                  color: 'var(--accent-secondary)',
                   borderRadius: '4px'
                 }}>
                   Linked to Nostr
@@ -485,6 +486,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
             </label>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
+                id="publish-feedUrl"
                 type="text"
                 value={feedUrl || publishResult?.feedUrl || ''}
                 readOnly
@@ -513,20 +515,20 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
           {/* Podcast Index Link */}
           {(publishResult?.piPageUrl || publishResult?.piStatus === 'pending' || publishResult?.piStatus === 'failed') && (
             <div style={{ paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-              <label style={{
+              <div style={{
                 display: 'block',
                 marginBottom: '4px',
                 fontSize: '13px',
                 color: 'var(--text-secondary)'
               }}>
                 Podcast Index
-              </label>
+              </div>
               {publishResult.piPageUrl ? (
                 <a
                   href={publishResult.piPageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ fontSize: '14px', color: '#3b82f6', wordBreak: 'break-all' }}
+                  style={{ fontSize: '14px', color: 'var(--link-color, #3b82f6)', wordBreak: 'break-all' }}
                 >
                   {publishResult.piPageUrl}
                 </a>

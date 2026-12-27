@@ -1,0 +1,59 @@
+/* The help button. It is larger than the circle that it draws (::before), so it
+   is easy to hit; the negative margin keeps the line of the label as it was.
+   `button.info-icon` outranks the .info-icon rules that the Desktop App has in
+   its own App.css. */
+button.info-icon {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: -5px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--bg-primary);
+  font-family: inherit;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: inherit;
+  cursor: help;
+}
+
+button.info-icon::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: background var(--transition);
+}
+
+button.info-icon:hover,
+button.info-icon.info-icon-active {
+  background: none;
+}
+
+button.info-icon:hover::before,
+button.info-icon.info-icon-active::before {
+  background: var(--accent-primary);
+}
+
+@media (max-width: 768px) {
+  button.info-icon {
+    width: 36px;
+    height: 36px;
+    margin: -9px;
+    font-size: 11px;
+  }
+
+  button.info-icon::before {
+    inset: 9px;
+  }
+}

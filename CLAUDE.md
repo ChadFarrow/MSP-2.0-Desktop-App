@@ -430,6 +430,10 @@ gh issue view <number>     # View issue details
 ### Component Structure
 - Modal-based dialogs (`components/modals/`) using `ModalWrapper` for consistent styling, Escape key support, dialog ARIA semantics, and a Tab focus trap (focus moves into the modal on open)
 - Collapsible sections using `Section.tsx`
+- **Everything works by keyboard and has a name for a screen reader** (web's rules, ported with its accessibility PR). Name a field with `FieldLabel` (`htmlFor` + the field's `id`, help text in `info`), switch with `Toggle`, and put text that comes and goes in `LiveStatus`, always rendered with the condition inside. A button with only a sign (✕) gets an `aria-label` with the item in it. Never put an `InfoIcon` inside a `<label>`, and never a button inside something else that takes a click or a key (that was the saved feed that loaded when Enter was pressed on its delete button)
+- **No meaning by color alone**: an error starts with ⚠, a success with ✓. Text colors come from the tokens in `App.css` (4.5:1 in both themes); a field's edge is `--field-border` (3:1)
+- Shared parts keep their styles in a CSS file of their own (`Toggle.css`, `InfoIcon.css`, ...), so a sync brings them. `App.css` here is a fork: a web change to it needs a port. `Save Destination` is a `combobox` in tests, not a `button`
+- Zoom keys (Cmd/Ctrl and + or -) come from `zoomHotkeysEnabled` in `tauri.conf.json`; on macOS and Linux they also need `core:webview:allow-set-webview-zoom` in `capabilities/default.json`
 - **Editor (Album/Video)**: `Editor.tsx` is a thin composition file that imports section components:
   - `CreditsSection.tsx` - Person/role management with thumbnail previews
   - `PublisherLookupSection.tsx` - Podcast Index publisher lookup with debounce

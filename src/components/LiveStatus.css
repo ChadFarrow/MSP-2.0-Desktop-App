@@ -1,0 +1,5 @@
+/* While it has no text it takes no place, also not the gap of a flex column.
+   Not display: none, which would take it away from a screen reader. */
+.live-status:empty {
+  position: absolute;
+}

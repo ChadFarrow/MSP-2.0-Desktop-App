@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { MAX_CUSTOM_ROLE_LENGTH, ROLE_TOKENS, customRoleToken, roleTokens, withRoleToken } from '../utils/publisherRole';
 import { BetaTag } from './BetaTag';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 
 const KNOWN_TOKENS: readonly string[] = ROLE_TOKENS.map(role => role.value);
 
@@ -29,6 +29,7 @@ export function RolePicker({
   info?: string;
   inBetaField?: boolean;
 }) {
+  const labelId = useId();
   const [custom, setCustom] = useState('');
   const tokens = roleTokens(rel);
   const unknown = tokens.filter(token => !KNOWN_TOKENS.includes(token));
@@ -42,11 +43,8 @@ export function RolePicker({
   };
 
   return (
-    <div className={inBetaField ? 'form-group' : 'form-group beta-field'}>
-      <label className="form-label">
-        {label}{!inBetaField && <> <BetaTag /></>}
-        {info && <InfoIcon text={info} />}
-      </label>
+    <div className={inBetaField ? 'form-group' : 'form-group beta-field'} role="group" aria-labelledby={labelId}>
+      <FieldLabel id={labelId} info={info}>{label}{!inBetaField && <> <BetaTag /></>}</FieldLabel>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
         {ROLE_TOKENS.map(role => (
           <label key={role.value} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '13px' }}>

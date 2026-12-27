@@ -42,7 +42,7 @@ const onClose = vi.fn();
 function openHosted(changes: Partial<Album> = {}) {
   const album = { ...generateTestAlbum(), podcastGuid: GUID, ...changes };
   render(<SaveModal onClose={onClose} album={album} isDirty={false} isLoggedIn={!!user} />);
-  fireEvent.click(screen.getByRole('button', { name: /Save Destination/ }));
+  fireEvent.click(screen.getByRole('combobox', { name: /Save Destination/ }));
   fireEvent.click(screen.getByRole('option', { name: /Host on MSP/ }));
 }
 
@@ -226,7 +226,7 @@ describe('a feed at an old address', () => {
     expect(screen.getByText(/^Feed migrated to new URL!/)).toBeInTheDocument();
 
     press('Try the old URL again');
-    await waitFor(() => expect(screen.getByText('The old URL is still not updated.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/The old URL is still not updated\./)).toBeInTheDocument());
     vi.mocked(updateHostedFeed).mockResolvedValue({ success: true });
     press('Try the old URL again');
     await waitFor(() => expect(screen.getByText('Old URL updated!')).toBeInTheDocument());

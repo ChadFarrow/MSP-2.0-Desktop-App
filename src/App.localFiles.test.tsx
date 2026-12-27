@@ -88,7 +88,7 @@ async function importFile(name: string, xml: string) {
 async function saveTo(destination: RegExp, done: string | RegExp) {
   toolbar('Save');
   const dialog = await screen.findByRole('dialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: /Save Destination/ }));
+  fireEvent.click(within(dialog).getByRole('combobox', { name: /Save Destination/ }));
   fireEvent.click(screen.getByRole('option', { name: destination }));
   fireEvent.click(within(dialog).getByRole('button', { name: /^(Save|Download)$/ }));
   await within(dialog).findByText(done);

@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { listFeedsLocal, loadFeedLocal, deleteFeedLocal, formatFeedDate } from '../utils/localFeedStorage';
 import type { FeedSummary, OpenedLocalFeed } from '../utils/localFeedStorage';
+import { LiveStatus } from './LiveStatus';
+import './FeedSidebar.css';
 
 interface FeedSidebarProps {
   isOpen: boolean;
@@ -15,6 +17,8 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
   const [error, setError] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const refreshFeeds = useCallback(async () => {
     try {
@@ -39,6 +43,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
   const handleClick = async (feed: FeedSummary) => {
     if (loadingId) return;
     setDeleteConfirmId(null);
+    setDeleted(null);
     setLoadingId(feed.id);
     try {
       onLoadFeed(await loadFeedLocal(feed.id));
@@ -50,8 +55,8 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
     }
   };
 
-  const handleDelete = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
+  const handleDelete = async ({ id, title }: FeedSummary) => {
+    setDeleted(null);
     if (deleteConfirmId !== id) {
       setDeleteConfirmId(id);
       return;
@@ -60,8 +65,12 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
       await deleteFeedLocal(id);
       setFeeds(prev => prev.filter(f => f.id !== id));
       setDeleteConfirmId(null);
+      setDeleted(title || 'Untitled');
+      // The button that had the focus is gone with its feed.
+      headingRef.current?.focus();
       onDeleteFeed?.(id);
     } catch (err) {
+      setError('Failed to delete feed');
       console.error('FeedSidebar: deleteFeedLocal error', err);
     }
   };
@@ -69,46 +78,58 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
   return (
     <div className={`feed-sidebar${isOpen ? ' open' : ''}`}>
       <div className="feed-sidebar-header">
-        <h3>Local Feeds</h3>
+        <h2 ref={headingRef} tabIndex={-1}>Local Feeds</h2>
       </div>
       <div className="feed-sidebar-list">
-        {error && <div className="feed-sidebar-error">{error}</div>}
+        <LiveStatus>
+          {error && <div className="feed-sidebar-error">⚠ {error}</div>}
+          {deleted && <span className="feed-sidebar-deleted">{deleted} is deleted</span>}
+        </LiveStatus>
         {!error && feeds.length === 0 && (
           <div className="feed-sidebar-empty">
             No local feeds yet. Save a feed to see it here.
           </div>
         )}
-        {feeds.map((feed) => (
-          <div
-            key={feed.id}
-            className={`feed-sidebar-item${feed.id === currentFeedId ? ' active' : ''}`}
-            onClick={() => handleClick(feed)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') handleClick(feed); }}
-          >
-            <div className="feed-sidebar-item-row">
-              <span className="feed-sidebar-item-title">
-                {loadingId === feed.id ? 'Loading...' : (feed.title || 'Untitled')}
-              </span>
-              <button
-                className={`feed-sidebar-delete${deleteConfirmId === feed.id ? ' confirm' : ''}`}
-                onClick={(e) => handleDelete(e, feed.id)}
-                title={deleteConfirmId === feed.id ? 'Click to confirm delete' : 'Delete feed'}
-              >
-                {deleteConfirmId === feed.id ? 'Confirm?' : '×'}
-              </button>
+        {feeds.map((feed) => {
+          const title = feed.title || 'Untitled';
+          const confirming = deleteConfirmId === feed.id;
+          return (
+            // Two buttons side by side. The first one fills the row (FeedSidebar.css),
+            // so a click anywhere but on "delete" opens the feed.
+            <div key={feed.id} className={`feed-sidebar-item${feed.id === currentFeedId ? ' active' : ''}`}>
+              <div className="feed-sidebar-item-row">
+                <button
+                  type="button"
+                  className="feed-sidebar-open"
+                  aria-current={feed.id === currentFeedId ? 'true' : undefined}
+                  aria-describedby={`feed-meta-${feed.id}`}
+                  onClick={() => handleClick(feed)}
+                >
+                  <span className="feed-sidebar-item-title">
+                    {loadingId === feed.id ? 'Loading...' : title}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`feed-sidebar-delete${confirming ? ' confirm' : ''}`}
+                  aria-label={confirming ? `Confirm? Delete ${title}` : `Delete ${title}`}
+                  onClick={() => handleDelete(feed)}
+                  title={confirming ? 'Click to confirm delete' : 'Delete feed'}
+                >
+                  {confirming ? 'Confirm?' : '×'}
+                </button>
+              </div>
+              <div className="feed-sidebar-item-meta" id={`feed-meta-${feed.id}`}>
+                <span className={`feed-sidebar-type ${feed.feed_type}`}>
+                  {feed.feed_type}
+                </span>
+                <span className="feed-sidebar-date">
+                  {formatFeedDate(feed.updated_at)}
+                </span>
+              </div>
             </div>
-            <div className="feed-sidebar-item-meta">
-              <span className={`feed-sidebar-type ${feed.feed_type}`}>
-                {feed.feed_type}
-              </span>
-              <span className="feed-sidebar-date">
-                {formatFeedDate(feed.updated_at)}
-              </span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

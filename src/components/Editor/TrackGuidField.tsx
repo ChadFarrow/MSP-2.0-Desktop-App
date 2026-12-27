@@ -2,7 +2,7 @@ import { useId } from 'react';
 import type { Track } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { describeGuidMatch, type GuidMatch } from '../../utils/knownFeeds';
-import { InfoIcon } from '../InfoIcon';
+import { FieldLabel } from '../FieldLabel';
 import './TrackGuid.css';
 
 interface TrackGuidFieldProps {
@@ -25,7 +25,7 @@ export function TrackGuidField({ track, label, isVideo, match, onNew }: TrackGui
   const word = isVideo ? 'video' : 'track';
   return (
     <div className="form-group full-width">
-      <label className="form-label" htmlFor={id}>{isVideo ? 'Video' : 'Track'} GUID<InfoIcon text={FIELD_INFO.trackGuid} /></label>
+      <FieldLabel htmlFor={id} info={FIELD_INFO.trackGuid}>{isVideo ? 'Video' : 'Track'} GUID</FieldLabel>
       <div className="track-guid-row">
         <input
           id={id}

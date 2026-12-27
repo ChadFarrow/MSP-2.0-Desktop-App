@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useNostr } from '../../store/nostrStore';
 import { hasNip07Extension } from '../../utils/nostrSigner';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 import {
   isTauri,
   loginWithNsec,
@@ -303,6 +304,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           {isDesktop && (
             <button
               className={`modal-tab ${tab === 'nsec' ? 'active' : ''}`}
+              aria-pressed={tab === 'nsec'}
               onClick={() => { setTab('nsec'); setError(null); setConnectUri(null); }}
             >
               Private Key
@@ -311,6 +313,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           {!isDesktop && (
             <button
               className={`modal-tab ${tab === 'extension' ? 'active' : ''}`}
+              aria-pressed={tab === 'extension'}
               onClick={() => { setTab('extension'); setError(null); setConnectUri(null); }}
             >
               Browser Extension
@@ -318,6 +321,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           )}
           <button
             className={`modal-tab ${tab === 'remote' ? 'active' : ''}`}
+            aria-pressed={tab === 'remote'}
             onClick={() => { setTab('remote'); setError(null); setConnectUri(null); }}
           >
             Remote Signer
@@ -337,6 +341,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   const profile = keyProfiles[key.pubkey];
                   const npub = hexToNpub(key.pubkey);
                   const isConfirming = confirmRemovePubkey === key.pubkey;
+                  const name = profile?.name || key.label || truncateNpub(npub);
                   return (
                     <div
                       key={key.pubkey}
@@ -354,14 +359,14 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                         </span>
                       )}
                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.875rem' }}>
-                        {profile?.name || key.label || truncateNpub(npub)}
+                        {name}
                         {!isConfirming && (
-                          <button className="link-btn" style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginLeft: '6px', verticalAlign: 'middle' }} onClick={() => setConfirmRemovePubkey(key.pubkey)} title="Remove saved key">✕</button>
+                          <button className="link-btn link-btn-remove" onClick={() => setConfirmRemovePubkey(key.pubkey)} title="Remove saved key" aria-label={`Remove the saved key of ${name}`}>✕</button>
                         )}
                       </span>
                       {isConfirming ? (
                         <>
-                          <button className="link-btn" style={{ color: 'var(--color-danger, #e53e3e)' }} onClick={async () => {
+                          <button className="link-btn" autoFocus aria-label={`Remove the saved key of ${name} now`} style={{ color: 'var(--error)' }} onClick={async () => {
                             await removeStoredKey(key.pubkey);
                             setConfirmRemovePubkey(null);
                             const updated = await checkStoredKey();
@@ -370,7 +375,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                           <button className="link-btn" onClick={() => setConfirmRemovePubkey(null)}>Cancel</button>
                         </>
                       ) : (
-                        <button className="link-btn" onClick={() => { setUnlockPubkey(key.pubkey); setShowUnlockModal(true); }}>Unlock</button>
+                        <button className="link-btn" aria-label={`Unlock ${name}`} onClick={() => { setUnlockPubkey(key.pubkey); setShowUnlockModal(true); }}>Unlock</button>
                       )}
                     </div>
                   );
@@ -434,7 +439,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </p>
 
                   <div className="connect-option">
-                    <h4>Option 1: Scan QR Code</h4>
+                    <h3>Option 1: Scan QR Code</h3>
                     <p>Generate a connection QR code to scan with your signer app.</p>
                     <button
                       className="btn btn-primary"
@@ -450,11 +455,12 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </div>
 
                   <div className="connect-option">
-                    <h4>Option 2: Paste Bunker URI</h4>
+                    <h3>Option 2: Paste Bunker URI</h3>
                     <p>Paste a bunker:// URI from your signer app.</p>
                     <input
                       type="text"
                       className="form-input"
+                      aria-label="Bunker URI"
                       placeholder="bunker://..."
                       value={bunkerUri}
                       onChange={e => setBunkerUri(e.target.value)}
@@ -477,10 +483,10 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </p>
 
                   <div className="qr-code-wrapper">
-                    <canvas ref={canvasRef} />
+                    <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                   </div>
 
-                  <p className="connect-waiting">
+                  <p className="connect-waiting" role="status">
                     Waiting for connection...
                   </p>
 
@@ -502,11 +508,13 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
             </div>
           )}
 
-          {error && (
-            <div className="connect-error">
-              {error}
-            </div>
-          )}
+          <LiveStatus>
+            {error && (
+              <div className="connect-error">
+                ⚠ {error}
+              </div>
+            )}
+          </LiveStatus>
       </ModalWrapper>
 
       {/* Unlock modal for password-protected stored key */}

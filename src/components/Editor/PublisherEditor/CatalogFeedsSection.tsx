@@ -15,6 +15,8 @@ import { getPlatformHost, isMspHosted, linkBackMessage, platformRefusal, platfor
 import { buildHostedUrl } from '../../../utils/hostedFeed';
 import type { LinkBackState } from './useLinkBackStatus';
 import { BetaTag } from '../../BetaTag';
+import { FieldLabel } from '../../FieldLabel';
+import { LiveStatus } from '../../LiveStatus';
 import { InfoIcon } from '../../InfoIcon';
 import { Toggle } from '../../Toggle';
 import { Section } from '../../Section';
@@ -315,8 +317,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           states a role, so the toggle never hides what MSP writes. */}
       {(showBeta || role !== '') && (
         <div className="form-group beta-field" style={{ marginBottom: '20px' }}>
-          <label className="form-label">This publisher is <BetaTag /><InfoIcon text={PUBLISHER_FIELD_INFO.publisherRole} /></label>
+          <FieldLabel htmlFor="catalog-publisherRole" info={PUBLISHER_FIELD_INFO.publisherRole}>This publisher is <BetaTag /></FieldLabel>
           <select
+            id="catalog-publisherRole"
             className="form-select"
             value={role ?? 'mixed'}
             // The role lives on the catalog items, so there is nothing to hold it yet.
@@ -344,6 +347,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           <input
             type="text"
             className="form-input"
+            aria-label="Search Podcast Index"
             placeholder="Search by name, ID, or podcastindex.org URL..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
@@ -359,9 +363,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           </button>
         </div>
 
-        {searchError && (
-          <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>{searchError}</p>
-        )}
+        <LiveStatus>
+          {searchError && (
+            <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
+          )}
+        </LiveStatus>
 
         {searchResults.length > 0 && (
           <div style={{
@@ -450,6 +456,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               <input
                 type="url"
                 className="form-input"
+                aria-label="Feed URL to submit"
+                aria-invalid={!!submitUrlError}
+                aria-describedby="catalog-submit-status"
                 placeholder="https://example.com/feed.xml"
                 value={submitUrl}
                 onChange={e => {
@@ -469,19 +478,21 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                   : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
               </button>
             </div>
-            {submitUrlError && (
-              <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginBottom: '8px' }}>
-                {submitUrlError}
-              </p>
-            )}
-            {submitResult && (
-              <p style={{
-                color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                fontSize: '12px'
-              }}>
-                {submitResult.message}
-              </p>
-            )}
+            <LiveStatus id="catalog-submit-status">
+              {submitUrlError && (
+                <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginBottom: '8px' }}>
+                  {submitUrlError}
+                </p>
+              )}
+              {submitResult && (
+                <p style={{
+                  color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                  fontSize: '12px'
+                }}>
+                  {submitResult.success ? '✓' : '⚠'} {submitResult.message}
+                </p>
+              )}
+            </LiveStatus>
           </div>
         )}
 
@@ -497,15 +508,17 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               {loadingMyFeeds ? 'Loading...' : '📂 Browse My MSP Feeds'}
             </button>
 
-            {myFeedsError && (
-              <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>{myFeedsError}</p>
-            )}
+            <LiveStatus>
+              {myFeedsError && (
+                <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {myFeedsError}</p>
+              )}
 
-            {showMyFeeds && myFeeds.length === 0 && !loadingMyFeeds && !myFeedsError && (
-              <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '12px' }}>
-                No MSP-hosted feeds found linked to your Nostr identity.
-              </p>
-            )}
+              {showMyFeeds && myFeeds.length === 0 && !loadingMyFeeds && !myFeedsError && (
+                <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '12px' }}>
+                  No MSP-hosted feeds found linked to your Nostr identity.
+                </p>
+              )}
+            </LiveStatus>
 
             {myFeeds.length > 0 && (
               <div style={{
@@ -566,7 +579,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                           padding: '2px 8px',
                           borderRadius: '4px',
                           backgroundColor: feed.medium === 'video' ? 'rgba(139, 92, 246, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                          color: feed.medium === 'video' ? '#a78bfa' : '#60a5fa'
+                          color: feed.medium === 'video' ? 'var(--accent-secondary)' : 'var(--link-color, #60a5fa)'
                         }}>
                           {feed.medium || 'music'}
                         </span>
@@ -608,7 +621,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           // feedGuid is duplicate-guarded on add, so it's a stable identity for
           // reorderable items; index keys would leak DOM state (e.g. the
           // onError-hidden artwork img) across items on reorder
-          <div key={item.feedGuid || `new-${index}`} className="repeatable-item">
+          <div key={item.feedGuid || `new-${index}`} className="repeatable-item" role="group" aria-label={`Catalog feed ${index + 1}`}>
             <div className="repeatable-item-content" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
               {/* Album Art Preview */}
               <div style={{ flexShrink: 0, position: 'relative' }}>
@@ -662,8 +675,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               <div className="catalog-feed-fields">
                 <div className="form-grid">
                   <div className="form-group" style={{ width: '80px' }}>
-                    <label className="form-label">Order</label>
+                    <FieldLabel htmlFor={`catalog-${index}-order`}>Order</FieldLabel>
                     <input
+                      id={`catalog-${index}-order`}
                       type="number"
                       className="form-input"
                       min="1"
@@ -678,8 +692,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label className="form-label">Display Title<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemTitle} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-title`} info={PUBLISHER_FIELD_INFO.remoteItemTitle}>Display Title</FieldLabel>
                     <input
+                      id={`catalog-${index}-title`}
                       type="text"
                       className="form-input"
                       value={item.title || ''}
@@ -688,10 +703,12 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Feed GUID <span className="required">*</span><InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemFeedGuid} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-feedGuid`} info={PUBLISHER_FIELD_INFO.remoteItemFeedGuid}>Feed GUID <span className="required" aria-hidden="true">*</span></FieldLabel>
                     {/* Locked once a lookup filled the row (it has a title). A row from
                         "+ Add Feed" has none, so its GUID and URL can be typed (#181). */}
                     <input
+                      id={`catalog-${index}-feedGuid`}
+                      aria-required="true"
                       type="text"
                       className="form-input"
                       value={item.feedGuid || ''}
@@ -704,8 +721,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Feed URL<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemFeedUrl} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-feedUrl`} info={PUBLISHER_FIELD_INFO.remoteItemFeedUrl}>Feed URL</FieldLabel>
                     <input
+                      id={`catalog-${index}-feedUrl`}
+                      aria-invalid={!!feedUrlError}
+                      aria-describedby={`catalog-${index}-feedUrl-status`}
                       type="url"
                       className="form-input"
                       value={item.feedUrl || ''}
@@ -719,32 +739,35 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                         borderColor: feedUrlError ? 'var(--error, #ef4444)' : undefined
                       }}
                     />
-                    {feedUrlError && (
-                      <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
-                        ⚠ This feed's URL (as registered in Podcast Index) has a problem: {feedUrlError} Some apps may fail to fetch it — consider re-hosting the feed at a clean URL and re-submitting.
-                      </p>
-                    )}
-                    {platform && (
-                      <p style={{ color: 'var(--warning)', fontSize: '12px', marginTop: '4px' }}>
-                        ⚠ {platformWarning(platform)}
-                      </p>
-                    )}
-                    {linkStatus === 'checking' && (
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>Checking…</p>
-                    )}
-                    {linkStatus && linkStatus !== 'checking' && (
-                      <p style={{
-                        color: linkStatus.status === 'linked' ? 'var(--text-secondary)' : 'var(--warning)',
-                        fontSize: '12px',
-                        marginTop: '4px'
-                      }}>
-                        {linkStatus.status === 'linked' ? '✓ ' : ''}{linkBackMessage(linkStatus, isMspHosted(item.feedUrl ?? ''), showBeta)}
-                      </p>
-                    )}
+                    <LiveStatus id={`catalog-${index}-feedUrl-status`}>
+                      {feedUrlError && (
+                        <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
+                          ⚠ This feed's URL (as registered in Podcast Index) has a problem: {feedUrlError} Some apps may fail to fetch it — consider re-hosting the feed at a clean URL and re-submitting.
+                        </p>
+                      )}
+                      {platform && (
+                        <p style={{ color: 'var(--warning)', fontSize: '12px', marginTop: '4px' }}>
+                          ⚠ {platformWarning(platform)}
+                        </p>
+                      )}
+                      {linkStatus === 'checking' && (
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>Checking…</p>
+                      )}
+                      {linkStatus && linkStatus !== 'checking' && (
+                        <p style={{
+                          color: linkStatus.status === 'linked' ? 'var(--text-secondary)' : 'var(--warning)',
+                          fontSize: '12px',
+                          marginTop: '4px'
+                        }}>
+                          {linkStatus.status === 'linked' ? '✓ ' : '⚠ '}{linkBackMessage(linkStatus, isMspHosted(item.feedUrl ?? ''), showBeta)}
+                        </p>
+                      )}
+                    </LiveStatus>
                   </div>
                   <div className="form-group" style={{ width: '140px' }}>
-                    <label className="form-label">Medium<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemMedium} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-medium`} info={PUBLISHER_FIELD_INFO.remoteItemMedium}>Medium</FieldLabel>
                     <select
+                      id={`catalog-${index}-medium`}
                       className="form-input"
                       value={item.medium || ''}
                       onChange={e => dispatch({
@@ -787,6 +810,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
             <div className="repeatable-item-actions">
               <button
                 className="btn btn-icon btn-danger"
+                aria-label={`Remove catalog feed ${index + 1}`}
                 onClick={() => dispatch({ type: 'REMOVE_REMOTE_ITEM', payload: index })}
               >
                 &#10005;

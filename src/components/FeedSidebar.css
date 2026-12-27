@@ -1,0 +1,98 @@
+/* A closed sidebar is only moved off the screen: without this, Tab still goes
+   through it. The delay lets it slide out first. */
+.feed-sidebar {
+  visibility: hidden;
+  transition: margin-left var(--transition), visibility 0s 0.2s;
+}
+
+.feed-sidebar.open {
+  visibility: visible;
+  transition: margin-left var(--transition);
+}
+
+.feed-sidebar-header h2 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Takes the focus after a delete, but it is no control. */
+.feed-sidebar-header h2:focus {
+  outline: none;
+}
+
+.feed-sidebar-item {
+  position: relative;
+}
+
+.feed-sidebar-open {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The button fills its row, below "delete". */
+.feed-sidebar-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.feed-sidebar-open:focus-visible {
+  outline: none;
+}
+
+.feed-sidebar-open:focus-visible::after {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 0;
+}
+
+button.feed-sidebar-delete {
+  position: relative;
+  z-index: 1;
+  min-width: 24px;
+  min-height: 24px;
+  margin-block: -2px;
+}
+
+.feed-sidebar-item:focus-within .feed-sidebar-delete {
+  opacity: 1;
+}
+
+button.feed-sidebar-delete:hover,
+button.feed-sidebar-delete.confirm {
+  background: #dc2626;
+}
+
+button.feed-sidebar-delete:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+.feed-sidebar-deleted {
+  display: block;
+  padding: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+[data-theme="light"] .feed-sidebar-type.album {
+  color: #1d4ed8;
+}
+
+[data-theme="light"] .feed-sidebar-type.video {
+  color: #065f46;
+}
+
+[data-theme="light"] .feed-sidebar-type.publisher {
+  color: #6d28d9;
+}

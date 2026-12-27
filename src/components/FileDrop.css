@@ -1,0 +1,14 @@
+/* The file input of a drop area. The area is its label and takes the mouse; the
+   input is invisible, and stays in the Tab order. */
+.file-drop-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+label:has(> .file-drop-input:focus-visible) {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+}

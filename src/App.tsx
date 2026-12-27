@@ -66,6 +66,7 @@ function AppContent() {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { state: nostrState, logout: nostrLogout, loginWithProfile } = useNostr();
 
   // Sidebar state (desktop only)
@@ -275,6 +276,7 @@ function AppContent() {
             {/* Feed Type Dropdown */}
             <select
               className="feed-type-select"
+              aria-label="Feed type"
               value={state.feedType}
               onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
             >
@@ -285,8 +287,20 @@ function AppContent() {
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
+            <div
+              className="header-dropdown"
+              ref={dropdownRef}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || !showDropdown) return;
+                setShowDropdown(false);
+                dropdownTriggerRef.current?.focus();
+              }}
+              onBlur={e => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+              }}
+            >
               <button
+                ref={dropdownTriggerRef}
                 className="btn btn-secondary btn-small dropdown-trigger"
                 onClick={() => setShowDropdown(!showDropdown)}
                 aria-expanded={showDropdown}
@@ -295,7 +309,9 @@ function AppContent() {
                 ☰
               </button>
               {showDropdown && (
-                <div className="dropdown-menu">
+                // Each item closes the menu. The focus goes back to its button, so that
+                // a dialog that the item opened can return it there too.
+                <div className="dropdown-menu" onClick={() => dropdownTriggerRef.current?.focus()}>
                   <button
                     className="dropdown-item"
                     onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}

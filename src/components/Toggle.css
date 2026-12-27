@@ -1,0 +1,18 @@
+/* Windows contrast mode paints every background in one color, so the knob and
+   the "on" color of the switch are gone. Use the system's own colors there. */
+@media (forced-colors: active) {
+  .toggle-knob {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .toggle.active {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .toggle.active .toggle-knob {
+    background: HighlightText;
+  }
+}
