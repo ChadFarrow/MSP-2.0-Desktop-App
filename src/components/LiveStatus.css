@@ -1,5 +1,20 @@
+/* Holds the .spoken-only text in it, which would else stay behind when a dialog scrolls. */
+.live-status {
+  position: relative;
+}
+
 /* While it has no text it takes no place, also not the gap of a flex column.
    Not display: none, which would take it away from a screen reader. */
 .live-status:empty {
   position: absolute;
+}
+
+/* Text for a screen reader only. */
+.spoken-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

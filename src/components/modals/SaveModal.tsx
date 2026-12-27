@@ -94,7 +94,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   };
 
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [blossomServer, setBlossomServer] = useState(DEFAULT_BLOSSOM_SERVER);
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
@@ -782,7 +782,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (value === 'nostr' || value === 'blossom') return isLoggedIn;
     return true;
   };
-  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
+  // The chosen one stays in the list when it is hidden meanwhile (a sign-in that ends),
+  // so the list never names another destination than the button below it.
+  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value) || d.value === mode);
 
   return (
     <>
@@ -1325,6 +1327,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       <input
                         id="save-edit-token"
                         type="text"
+                        autoComplete="off"
+                        spellCheck={false}
                         value={restoreToken}
                         onChange={(e) => setRestoreToken(e.target.value)}
                         placeholder="Your saved edit token"
@@ -1469,7 +1473,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 marginTop: '12px',
                 fontSize: '0.875rem'
               }}>
-                {message.type === 'error' && '⚠ '}{message.text}
+                {{ error: '⚠ ', success: '✓ ', info: '' }[message.type]}<span>{message.text}</span>
               </div>
             )}
           </LiveStatus>

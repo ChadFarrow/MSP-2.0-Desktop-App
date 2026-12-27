@@ -3,6 +3,7 @@ import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
 import { FieldNameContext } from '../../fieldName';
 import { InfoIcon } from '../../InfoIcon';
+import { LiveStatus } from '../../LiveStatus';
 import { useNostr } from '../../../store/nostrStore';
 import { useFeed } from '../../../store/feedStore';
 import { useExperimental } from '../../../store/experimentalStore';
@@ -383,6 +384,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
           </p>
           <input
             type="text"
+            aria-label="Edit token"
             value={pendingHostedInfo.editToken}
             readOnly
             onClick={(e) => (e.target as HTMLInputElement).select()}
@@ -421,20 +423,25 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
         </div>
       )}
 
-      {/* Error Display */}
-      {publishResult && !publishResult.success && (
-        <div style={{
-          marginBottom: '16px',
-          padding: '12px',
-          backgroundColor: 'rgba(239, 68, 68, 0.1)',
-          borderRadius: '8px',
-          border: '1px solid var(--danger-color)'
-        }}>
-          <p style={{ fontSize: '14px', color: 'var(--danger-color)' }}>
-            {publishResult.error || 'An error occurred during publishing'}
-          </p>
-        </div>
-      )}
+      {/* Error Display. The steps above show the progress to the eye; here it is spoken. */}
+      <LiveStatus>
+        {isPublishing && <span className="spoken-only">{progress?.message || 'Publishing...'}</span>}
+        {!isPublishing && publishResult?.success && <span className="spoken-only">The publisher feed is published.</span>}
+        {publishResult && !publishResult.success && (
+          <div style={{
+            marginBottom: '16px',
+            padding: '12px',
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            borderRadius: '8px',
+            border: '1px solid var(--danger-color)'
+          }}>
+            {/* Not red: on the red ground that has only 4.3:1 in the dark theme. */}
+            <p style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
+              ⚠ {publishResult.error || 'An error occurred during publishing'}
+            </p>
+          </div>
+        )}
+      </LiveStatus>
 
       {/* Publish Button */}
       <button
@@ -537,7 +544,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                 </a>
               ) : publishResult.piStatus === 'failed' ? (
                 <p style={{ fontSize: '13px', color: 'var(--danger-color)', margin: 0 }}>
-                  Failed to notify Podcast Index. Feed was hosted successfully — you can retry via Save → Submit to PodcastIndex.
+                  ⚠ Failed to notify Podcast Index. Feed was hosted successfully — you can retry via Save → Submit to PodcastIndex.
                 </p>
               ) : (
                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>

@@ -237,7 +237,7 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
           <LiveStatus id="reminder-url-status">
             {selfHostedUrlError && (
               <p style={{ color: 'var(--error, #ef4444)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>
-                {selfHostedUrlError}
+                ⚠ {selfHostedUrlError}
               </p>
             )}
             {piResult && (
@@ -260,39 +260,41 @@ export function PublisherFeedReminderSection({ publisherFeed, feedInstance }: Pu
               href={buildHostedUrl(existingInfo.feedId)}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--warning)' }}
+              style={{ color: 'var(--warning)', textDecoration: 'underline' }}
             >
               {buildHostedUrl(existingInfo.feedId)}
             </a>
           </p>
         )}
 
-        {result && (
-          <p style={{
-            color: result.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-            fontSize: '13px',
-            marginTop: '8px'
-          }}>
-            {result.success ? '✓ ' : '⚠ '}{result.message}
-            {result.url && (
-              <>
-                {' '}
-                <a
-                  href={result.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: 'var(--warning)' }}
-                >
-                  View Feed
-                </a>
-              </>
-            )}
-          </p>
-        )}
+        <LiveStatus>
+          {result && (
+            <p style={{
+              color: result.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+              fontSize: '13px',
+              marginTop: '8px'
+            }}>
+              {result.success ? '✓ ' : '⚠ '}{result.message}
+              {result.url && (
+                <>
+                  {' '}
+                  <a
+                    href={result.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'var(--warning)', textDecoration: 'underline' }}
+                  >
+                    View Feed
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+        </LiveStatus>
 
         {!podcastGuid && (
           <p style={{ color: 'var(--danger-color, #ef4444)', fontSize: '13px', marginTop: '8px' }}>
-            Please set a Publisher GUID in the Publisher Info section first.
+            ⚠ Please set a Publisher GUID in the Publisher Info section first.
           </p>
         )}
       </div>

@@ -26,8 +26,17 @@
   --success: #10b981;
   --warning: #f59e0b;
   --error: #ef4444;
+  /* The names that inline styles in the components ask for. */
+  --success-color: #22c55e;
+  --warning-color: #f59e0b;
+  --danger-color: #ef4444;
   --warning-bg: rgba(245, 158, 11, 0.1);
   --error-bg: rgba(239, 68, 68, 0.1);
+
+  /* Buttons that are filled with a color: 4.5:1 with their text, in both themes. */
+  --button-success-bg: #047857;
+  --button-danger-bg: #dc2626;
+  --button-warning-text: #1a1a24;
 
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
@@ -326,8 +335,9 @@ body {
   font-size: 0.75rem;
 }
 
-/* Portaled to <body> and positioned via inline `top`/`left`/`width` so it
-   escapes the modal's overflow clipping; z-index sits above .modal-overlay. */
+/* Fixed, with inline `top`/`left`/`width`, so that it stands out of the dialog
+   instead of being cut off. That holds while .modal and .modal-content have no
+   transform, filter or backdrop-filter. */
 .save-dest-menu {
   position: fixed;
   margin: 0;
@@ -865,12 +875,12 @@ body {
 }
 
 .btn-success {
-  background: #047857;
+  background: var(--button-success-bg);
   color: white;
 }
 
 .btn-danger {
-  background: #dc2626;
+  background: var(--button-danger-bg);
   color: white;
 }
 
@@ -1320,7 +1330,7 @@ body {
 .btn-warning {
   background: #ff9800;
   border-color: #ff9800;
-  color: #1a1a24;
+  color: var(--button-warning-text);
 }
 
 .btn-warning:hover {

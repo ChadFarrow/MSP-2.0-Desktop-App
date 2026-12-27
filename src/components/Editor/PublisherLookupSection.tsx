@@ -139,7 +139,7 @@ export function PublisherLookupSection({ publisher, dispatch }: PublisherLookupS
             }
           })}
         />
-        <LiveStatus id="album-publisherUrl-status">
+        <LiveStatus id="album-publisherUrl-status" atomic={false}>
           {publisherLookup.loading && (
             <p style={{ color: 'var(--text-tertiary)', marginTop: '8px', fontSize: '12px' }}>
               Looking up feed in Podcast Index...

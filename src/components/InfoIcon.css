@@ -49,11 +49,28 @@ button.info-icon.info-icon-active::before {
   button.info-icon {
     width: 36px;
     height: 36px;
-    margin: -9px;
+    /* 4 px higher than its circle, so that it does not reach into the field below. */
+    margin: -13px -9px -5px;
+    padding-top: 8px;
     font-size: 11px;
   }
 
   button.info-icon::before {
-    inset: 9px;
+    inset: 13px 9px 5px;
+  }
+
+  /* The focus ring goes around the circle, not around the shifted button. */
+  button.info-icon:focus-visible {
+    outline: none;
+  }
+
+  button.info-icon:focus-visible::before {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+
+  /* This label has no .form-group around it, so no gap to the field. */
+  .track-description .field-label {
+    margin-bottom: 4px;
   }
 }

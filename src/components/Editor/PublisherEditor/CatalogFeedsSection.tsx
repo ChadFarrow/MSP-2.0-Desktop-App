@@ -367,6 +367,14 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           {searchError && (
             <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
           )}
+          {searchResults.length > 0 && (
+            <span className="spoken-only">{searchResults.length} result{searchResults.length !== 1 ? 's' : ''}</span>
+          )}
+          {hasSearched && searchResults.length === 0 && !searchError && (
+            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', margin: '8px 0 12px' }}>
+              ⚠ No feeds found in the Podcast Index.
+            </p>
+          )}
         </LiveStatus>
 
         {searchResults.length > 0 && (
@@ -445,10 +453,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         )}
 
         {hasSearched && searchResults.length === 0 && !searchError && (
-          <div style={{ marginTop: '8px' }}>
-            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', marginBottom: '12px' }}>
-              ⚠ No feeds found in the Podcast Index.
-            </p>
+          <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '8px' }}>
               If your feed isn't indexed yet, enter the URL to submit it:
             </p>
@@ -481,7 +486,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
             <LiveStatus id="catalog-submit-status">
               {submitUrlError && (
                 <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginBottom: '8px' }}>
-                  {submitUrlError}
+                  ⚠ {submitUrlError}
                 </p>
               )}
               {submitResult && (

@@ -323,7 +323,7 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         </p>
         {/* This URL is written into every catalog feed's <podcast:publisher> tag,
             so a malformed one propagates well beyond the Podcast Index submission. */}
-        <LiveStatus id="download-publisherUrl-status">
+        <LiveStatus id="download-publisherUrl-status" atomic={false}>
           {publisherFeedUrlError && (
             <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
               ⚠ {publisherFeedUrlError}

@@ -35,14 +35,15 @@ interface HostedFeedListItem {
 }
 
 // A row of a list that is one large button: it holds blocks, which a <button> can't.
-const pressable = (onPress: () => void) => ({
+const pressable = (onPress: () => void, disabled: boolean) => ({
   role: 'button',
   tabIndex: 0,
-  onClick: onPress,
+  'aria-disabled': disabled,
+  onClick: () => { if (!disabled) onPress(); },
   onKeyDown: (e: KeyboardEvent) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    onPress();
+    if (!disabled) onPress();
   }
 });
 
@@ -447,7 +448,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                     <div
                       key={`${albumGroup.albumName}-${albumGroup.artist}-${index}`}
                       className="nostr-music-album-item"
-                      {...pressable(() => { if (!loading) handleImportMusicAlbum(albumGroup); })}
+                      {...pressable(() => handleImportMusicAlbum(albumGroup), loading)}
                       style={{ cursor: loading ? 'wait' : 'pointer' }}
                     >
                       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
@@ -489,7 +490,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                     <div
                       key={savedAlbum.id}
                       className="nostr-album-item"
-                      {...pressable(() => { if (!loading) handleLoadFromNostr(savedAlbum.dTag); })}
+                      {...pressable(() => handleLoadFromNostr(savedAlbum.dTag), loading)}
                     >
                       <div className="nostr-album-item-title">{savedAlbum.title}</div>
                       <div className="nostr-album-item-date">{formatTimestamp(savedAlbum.createdAt)}</div>
@@ -711,6 +712,8 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
               <input
                 id="import-edit-token"
                 type="text"
+                autoComplete="off"
+                spellCheck={false}
                 className="form-input"
                 placeholder="Your saved edit token"
                 value={hostedToken}

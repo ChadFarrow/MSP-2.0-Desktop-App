@@ -2,10 +2,17 @@
    input is invisible, and stays in the Tab order. */
 .file-drop-input {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+/* Holds the input, so that it scrolls with the area, and Tab brings both into view. */
+label:has(> .file-drop-input) {
+  position: relative;
 }
 
 label:has(> .file-drop-input:focus-visible) {

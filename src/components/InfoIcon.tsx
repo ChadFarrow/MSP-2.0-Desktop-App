@@ -2,6 +2,7 @@ import { useState, useRef, useContext, useEffect, useId, useLayoutEffect } from 
 import { createPortal } from 'react-dom';
 import { FieldNameContext } from './fieldName';
 import './InfoIcon.css';
+import './LiveStatus.css';
 
 interface InfoIconProps {
   text: string;
@@ -99,8 +100,10 @@ export function InfoIcon({ text }: InfoIconProps) {
     }
   };
 
+  // Not on mobile: there the box can come up under the pointer, which then leaves
+  // the icon, so the box would close, open and close again.
   const handleMouseEnter = () => {
-    if (!pinned) {
+    if (!pinned && !isMobile) {
       setShow(true);
     }
   };
@@ -157,11 +160,12 @@ export function InfoIcon({ text }: InfoIconProps) {
           Ancestors that establish a containing block (e.g. .section's
           backdrop-filter) would otherwise trap it, so portal it to <body>.
           The status region is there before the text is, so a screen reader
-          speaks the text when it comes. */}
+          speaks the text when it comes: on mobile from a copy that is not
+          shown, because the portaled box comes together with its text. */}
       <span role="status">
-        {isMobile ? null : tooltip}
+        {isMobile ? show && <span className="spoken-only">{text}</span> : tooltip}
       </span>
-      {isMobile && tooltip && createPortal(<div role="status">{tooltip}</div>, document.body)}
+      {isMobile && tooltip && createPortal(<div aria-hidden="true">{tooltip}</div>, document.body)}
     </span>
   );
 }

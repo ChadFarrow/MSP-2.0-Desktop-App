@@ -231,7 +231,7 @@ export function PreviewModal({ onClose, album, publisherFeed, feedType = 'album'
             marginTop: '12px',
             fontSize: '0.875rem'
           }}>
-            {message.type === 'error' && '⚠ '}{message.text}
+            {message.type === 'error' ? '⚠ ' : '✓ '}{message.text}
           </div>
         )}
       </LiveStatus>

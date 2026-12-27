@@ -124,6 +124,10 @@ export function SaveDestinationSelect<T extends string>({ options, value, onChan
       case 'End':
         moveTo(last);
         break;
+      case 'Tab':
+        // Takes the marked option, as a native select does, and goes on.
+        if (isOpen && active >= 0) choose(options[active]);
+        return;
       case 'Escape':
         if (!isOpen) return;
         // Closes the list, not the dialog around it.
