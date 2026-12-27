@@ -366,13 +366,14 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                       </span>
                       {isConfirming ? (
                         <>
-                          <button className="link-btn" autoFocus aria-label={`Remove the saved key of ${name} now`} style={{ color: 'var(--error)' }} onClick={async () => {
+                          <button className="link-btn" aria-label={`Remove the saved key of ${name}`} style={{ color: 'var(--error)' }} onClick={async () => {
                             await removeStoredKey(key.pubkey);
                             setConfirmRemovePubkey(null);
                             const updated = await checkStoredKey();
                             setStoredKeyInfo(updated);
                           }}>Remove</button>
-                          <button className="link-btn" onClick={() => setConfirmRemovePubkey(null)}>Cancel</button>
+                          {/* The ✕ that had the focus is gone. Cancel takes it, so a held Enter removes nothing. */}
+                          <button className="link-btn" autoFocus aria-label={`Cancel: keep the saved key of ${name}`} onClick={() => setConfirmRemovePubkey(null)}>Cancel</button>
                         </>
                       ) : (
                         <button className="link-btn" aria-label={`Unlock ${name}`} onClick={() => { setUnlockPubkey(key.pubkey); setShowUnlockModal(true); }}>Unlock</button>

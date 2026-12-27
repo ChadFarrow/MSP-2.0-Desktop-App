@@ -425,7 +425,7 @@ export function KeyStorageModal({
         </>
       ) : (
         <>
-          <div className="security-warning">
+          <div className="security-warning" id="key-remove-question">
             Are you sure you want to remove this key?
             You will need to enter the nsec again to use this account.
           </div>
@@ -447,6 +447,9 @@ export function KeyStorageModal({
               className="btn btn-secondary"
               onClick={() => setKeyToRemove(null)}
               disabled={loading}
+              // The ✕ that had the focus is gone.
+              autoFocus
+              aria-describedby="key-remove-question"
             >
               Cancel
             </button>

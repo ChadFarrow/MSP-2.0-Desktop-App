@@ -52,5 +52,7 @@ describe('KeyStorageModal', () => {
     expect(screen.getByRole('button', { name: 'Remove the key of Main' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove the key of Work' })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the key of Main' }));
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
 });

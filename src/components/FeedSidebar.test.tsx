@@ -54,6 +54,13 @@ describe('FeedSidebar', () => {
     expect(onLoadFeed).not.toHaveBeenCalled();
   });
 
+  it('does not confirm by a held key', async () => {
+    await open();
+    const remove = screen.getByRole('button', { name: 'Delete First' });
+    expect(fireEvent.keyDown(remove, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(remove, { key: 'Enter', repeat: true })).toBe(false);
+  });
+
   it('opens a feed with its own button', async () => {
     const onLoadFeed = await open();
     fireEvent.click(screen.getByRole('button', { name: 'First' }));
