@@ -45,6 +45,10 @@ describe('CatalogFeedsSection search result', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Add/ }));
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'ADD_REMOTE_ITEM' }));
     expect(screen.queryByText(NOTHING)).toBeNull();
+    expect(screen.getByText(/Found album is added/).closest('[role=status]')).not.toBeNull();
+    // A press by key: the button is gone with the list.
+    expect(screen.getByLabelText('Search Podcast Index')).toHaveFocus();
+    expect(screen.getByLabelText('Feed URL to submit')).toBeInTheDocument();
   });
 
   it('stays silent when the results are closed', async () => {

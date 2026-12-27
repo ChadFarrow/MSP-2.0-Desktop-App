@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '../test/utils';
+import { render, screen, fireEvent, waitFor, mockViewport } from '../test/utils';
 import { InfoIcon } from './InfoIcon';
 
 describe('InfoIcon', () => {
@@ -35,6 +35,23 @@ describe('InfoIcon', () => {
       fireEvent.mouseLeave(icon);
       expect(screen.queryByText(tooltipText)).not.toBeInTheDocument();
     });
+  });
+
+  // The box covers the bottom of a narrow window: opened by hover, it came up under the
+  // pointer, took the hover from the icon, closed, and so on.
+  it('opens by a press only in a narrow window', () => {
+    const wide = window.matchMedia;
+    mockViewport(600);
+    try {
+      render(<InfoIcon text={tooltipText} />);
+      const icon = screen.getByText('i');
+      fireEvent.mouseEnter(icon);
+      expect(screen.queryByText(tooltipText)).not.toBeInTheDocument();
+      fireEvent.click(icon);
+      expect(screen.getAllByText(tooltipText).length).toBeGreaterThan(0);
+    } finally {
+      window.matchMedia = wide;
+    }
   });
 
   describe('click/tap behavior (pinning)', () => {

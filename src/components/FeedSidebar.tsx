@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { listFeedsLocal, loadFeedLocal, deleteFeedLocal, formatFeedDate } from '../utils/localFeedStorage';
 import type { FeedSummary, OpenedLocalFeed } from '../utils/localFeedStorage';
 import { LiveStatus } from './LiveStatus';
-import './FeedSidebar.css';
 
 interface FeedSidebarProps {
   isOpen: boolean;
@@ -44,6 +43,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
     if (loadingId) return;
     setDeleteConfirmId(null);
     setDeleted(null);
+    setError(null);
     setLoadingId(feed.id);
     try {
       onLoadFeed(await loadFeedLocal(feed.id));
@@ -57,6 +57,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
 
   const handleDelete = async ({ id, title }: FeedSummary) => {
     setDeleted(null);
+    setError(null);
     if (deleteConfirmId !== id) {
       setDeleteConfirmId(id);
       return;
@@ -94,7 +95,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
           const title = feed.title || 'Untitled';
           const confirming = deleteConfirmId === feed.id;
           return (
-            // Two buttons side by side. The first one fills the row (FeedSidebar.css),
+            // Two buttons side by side. The first one fills the row (App.css),
             // so a click anywhere but on "delete" opens the feed.
             <div key={feed.id} className={`feed-sidebar-item${feed.id === currentFeedId ? ' active' : ''}`}>
               <div className="feed-sidebar-item-row">

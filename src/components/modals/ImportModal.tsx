@@ -629,7 +629,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
               {/* Advanced / token path: collapsed by default. */}
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', textDecoration: 'underline', cursor: 'pointer', padding: 0, marginBottom: showManualImport ? '12px' : 0 }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', textDecoration: 'underline', cursor: 'pointer', padding: '5px 0', marginTop: '-5px', marginBottom: showManualImport ? '7px' : '-5px' }}
                 aria-expanded={showManualImport}
                 onClick={() => setShowManualImport(v => !v)}
               >

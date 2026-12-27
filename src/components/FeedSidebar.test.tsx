@@ -54,6 +54,17 @@ describe('FeedSidebar', () => {
     expect(onLoadFeed).not.toHaveBeenCalled();
   });
 
+  it('takes the error of a failed delete away when the next try works', async () => {
+    await open();
+    vi.mocked(deleteFeedLocal).mockRejectedValueOnce(new Error('busy'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm? Delete First' }));
+    expect(await screen.findByText(/Failed to delete feed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm? Delete First' }));
+    expect(await screen.findByText('First is deleted')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to delete feed/)).not.toBeInTheDocument();
+  });
+
   it('does not confirm by a held key', async () => {
     await open();
     const remove = screen.getByRole('button', { name: 'Delete First' });

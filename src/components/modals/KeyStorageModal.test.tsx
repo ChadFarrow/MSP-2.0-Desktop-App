@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '../../test/utils';
 import { KeyStorageModal } from './KeyStorageModal';
-import { unlockStoredKey } from '../../utils/tauriNostr';
+import { removeStoredKey, unlockStoredKey } from '../../utils/tauriNostr';
 
 vi.mock('../../utils/tauriNostr', async original => ({
   ...(await original<typeof import('../../utils/tauriNostr')>()),
   unlockStoredKey: vi.fn(),
+  removeStoredKey: vi.fn(),
 }));
 vi.mock('../../utils/nostrSync', async original => ({
   ...(await original<typeof import('../../utils/nostrSync')>()),
@@ -49,10 +50,36 @@ describe('KeyStorageModal', () => {
 
   it('names the account on each remove button', () => {
     open('manage');
-    expect(screen.getByRole('button', { name: 'Remove the key of Main' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove the key of Work' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove the key of Main, npub1/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove the key of Work, npub1/ })).toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove the key of Main' }));
+    fireEvent.click(screen.getByRole('button', { name: /Remove the key of Main/ }));
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  });
+
+  it('gives the focus a place after Cancel and after a removal, and says what is removed', async () => {
+    vi.mocked(removeStoredKey).mockResolvedValue(undefined as never);
+    open('manage');
+    fireEvent.click(screen.getByRole('button', { name: /Remove the key of Work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(removeStoredKey).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Remove the key of Work/ })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: /Remove the key of Work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Remove Key' }));
+    expect((await screen.findByText(/The key of Work is removed/)).closest('[role="status"]')).not.toBeNull();
+    expect(removeStoredKey).toHaveBeenCalledWith('2'.repeat(64));
+    expect(document.activeElement).toHaveTextContent('Close');
+  });
+
+  it('shows the account that Unlock uses when the last choice is no longer in the list', async () => {
+    const all = [...keys, key('3', 'Third', 'device')];
+    const modal = (without: string) => (
+      <KeyStorageModal isOpen onClose={vi.fn()} mode="unlock" excludePubkey={without} storedKeyInfo={{ keys: all } as never} />
+    );
+    const { rerender } = render(modal('1'.repeat(64)));
+    fireEvent.click(await screen.findByRole('radio', { name: /Third/ }));
+    rerender(modal('3'.repeat(64)));
+    expect(screen.getByRole('radio', { name: /Main/ })).toBeChecked();
   });
 });

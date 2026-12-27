@@ -31,6 +31,10 @@
   --warning-color: #f59e0b;
   --danger-color: #ef4444;
   --link-color: #60a5fa;
+  /* The type labels in the sidebar: 4.5:1 on their tinted ground. */
+  --feed-type-album: #60a5fa;
+  --feed-type-video: #34d399;
+  --feed-type-publisher: #a78bfa;
   --warning-bg: rgba(245, 158, 11, 0.1);
   --error-bg: rgba(239, 68, 68, 0.1);
 
@@ -86,6 +90,9 @@
   --warning-color: var(--warning);
   --danger-color: var(--error);
   --link-color: #1d4ed8;
+  --feed-type-album: #1e40af;
+  --feed-type-video: #065f46;
+  --feed-type-publisher: #5b21b6;
   --warning-bg: rgba(245, 158, 11, 0.15);
   --error-bg: rgba(239, 68, 68, 0.15);
 
@@ -433,11 +440,16 @@ body {
   flex-direction: column;
   overflow: hidden;
   margin-left: -280px;
-  transition: margin-left var(--transition);
+  /* A closed sidebar is only moved off the screen: without this, Tab still goes
+     through it. The delay lets it slide out first. */
+  visibility: hidden;
+  transition: margin-left var(--transition), visibility 0s 0.2s;
 }
 
 .feed-sidebar.open {
   margin-left: 0;
+  visibility: visible;
+  transition: margin-left var(--transition);
 }
 
 .feed-sidebar-header {
@@ -449,6 +461,18 @@ body {
   flex-shrink: 0;
 }
 
+.feed-sidebar-header h2 {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Takes the focus after a delete, but it is no control. */
+.feed-sidebar-header h2:focus {
+  outline: none;
+}
+
 .feed-sidebar-list {
   flex: 1;
   overflow-y: auto;
@@ -456,6 +480,7 @@ body {
 }
 
 .feed-sidebar-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -473,6 +498,36 @@ body {
 .feed-sidebar-item.active {
   background: var(--accent-bg-subtle);
   border-color: var(--accent-primary);
+}
+
+.feed-sidebar-open {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The button fills its row, below "delete". */
+.feed-sidebar-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.feed-sidebar-open:focus-visible {
+  outline: none;
+}
+
+.feed-sidebar-open:focus-visible::after {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 0;
 }
 
 .feed-sidebar-item-title {
@@ -501,17 +556,17 @@ body {
 
 .feed-sidebar-type.album {
   background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  color: var(--feed-type-album);
 }
 
 .feed-sidebar-type.video {
   background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+  color: var(--feed-type-video);
 }
 
 .feed-sidebar-type.publisher {
   background: rgba(139, 92, 246, 0.15);
-  color: #a78bfa;
+  color: var(--feed-type-publisher);
 }
 
 .feed-sidebar-date {
@@ -539,8 +594,20 @@ body {
   gap: 6px;
 }
 
+.feed-sidebar-deleted {
+  display: block;
+  padding: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
 .feed-sidebar-delete {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
+  min-width: 24px;
+  min-height: 24px;
+  margin-block: -2px;
   margin-left: auto;
   background: none;
   border: none;
@@ -555,21 +622,27 @@ body {
 }
 
 .feed-sidebar-item:hover .feed-sidebar-delete,
+.feed-sidebar-item:focus-within .feed-sidebar-delete,
 .feed-sidebar-delete.confirm {
   opacity: 1;
 }
 
-.feed-sidebar-delete:hover {
-  background: var(--error, #ef4444);
+/* Not --error: that is a text color, and white on it has only 3.8:1 in the dark theme. */
+.feed-sidebar-delete:hover,
+.feed-sidebar-delete.confirm {
+  background: var(--button-danger-bg);
   color: #fff;
 }
 
 .feed-sidebar-delete.confirm {
-  background: var(--error, #ef4444);
-  color: #fff;
   font-size: 0.75rem;
   padding: 2px 8px;
   white-space: nowrap;
+}
+
+.feed-sidebar-delete:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
 }
 
 /* Sidebar toggle button in header */
@@ -1359,6 +1432,7 @@ body {
   margin: 0 -20px 20px -20px;
   padding: 0 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   gap: 0;
 }
 
@@ -1545,6 +1619,11 @@ body {
     padding: 16px;
   }
 
+  .modal-tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+
   .modal-footer {
     padding: 14px 16px;
     flex-wrap: wrap;
@@ -1656,9 +1735,20 @@ body {
     padding: 10px;
   }
 
-  /* Hide sidebar toggle on small screens */
-  .sidebar-toggle {
-    display: none;
+  /* The window is never this narrow, but zoom makes it so: 800 px at 200% is 400
+     CSS px. The sidebar lies over the editor then, and its button stays, because it
+     is the only way to the saved feeds. */
+  .app-body {
+    position: relative;
+  }
+
+  .feed-sidebar {
+    position: absolute;
+    z-index: 20;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    max-width: 100%;
   }
 
   /* Info icon - larger touch target */

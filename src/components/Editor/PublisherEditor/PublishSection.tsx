@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
 import { FieldNameContext } from '../../fieldName';
@@ -74,43 +74,31 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
   // Check if we have enough info to publish
   const canPublish = publisherFeed.podcastGuid && publisherFeed.title;
 
-  // Update step states based on progress.
-  useEffect(() => {
-    if (!progress) return;
-
-    // Genuinely an accumulator over a progress event stream, not derived state:
-    // the 'error' branch below deliberately preserves whatever the previous steps
-    // reached, so this cannot be recomputed from the current `progress` alone.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+  // Called with each report of a running publish, and not from an effect: an effect
+  // would run again when a catalog feed or the option below changes, and put a
+  // failed step back to "Creating...".
+  const showProgress = (next: PublishProgress) => {
+    setProgress(next);
     setStepStates(prev => {
-      const newState = { ...prev };
-
-      switch (progress.step) {
+      switch (next.step) {
         case 'hosting':
-          newState.hosting = 'in-progress';
-          break;
+          return { ...prev, hosting: 'in-progress' };
         case 'notifying':
-          newState.hosting = 'complete';
-          newState.notifying = 'in-progress';
-          break;
+          return { ...prev, hosting: 'complete', notifying: 'in-progress' };
         case 'updating-catalog':
-          newState.hosting = 'complete';
-          newState.notifying = 'complete';
-          newState.updatingCatalog = 'in-progress';
-          break;
+          return { hosting: 'complete', notifying: 'complete', updatingCatalog: 'in-progress' };
         case 'complete':
-          newState.hosting = 'complete';
-          newState.notifying = 'complete';
-          newState.updatingCatalog = updateCatalogFeeds && publisherFeed.remoteItems.length > 0 ? 'complete' : 'skipped';
-          break;
-        case 'error':
-          // Keep current states, error will be shown separately
-          break;
+          return {
+            hosting: 'complete',
+            notifying: 'complete',
+            updatingCatalog: updateCatalogFeeds && publisherFeed.remoteItems.length > 0 ? 'complete' : 'skipped'
+          };
+        default:
+          // An error: the steps stay as they are, it is shown on its own.
+          return prev;
       }
-
-      return newState;
     });
-  }, [progress, updateCatalogFeeds, publisherFeed.remoteItems.length]);
+  };
 
   const handlePublish = async () => {
     // For first-time publish without Nostr, require token acknowledgment
@@ -137,7 +125,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       linkNostr: isLoggedIn,
       nostrPubkey: nostrState.user?.pubkey,
       addParty: showBeta,
-      onProgress: next => { currentStep = next.step; setProgress(next); }
+      onProgress: next => { currentStep = next.step; showProgress(next); }
     });
 
     setPublishResult(result);
@@ -278,6 +266,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
             )}
           </span>
           <span style={{
+            marginLeft: '8px',
             fontSize: '13px',
             color: stepStates.updatingCatalog === 'complete' ? 'var(--success-color)' :
               stepStates.updatingCatalog === 'error' ? 'var(--danger-color)' :
@@ -432,6 +421,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
             The publisher feed is published.
             {publishResult.piStatus === 'failed' && ' Podcast Index could not be notified.'}
             {!!publishResult.catalogUpdateResults?.length && ` Publisher references: ${getCatalogUpdateSummary()}.`}
+            {showNewTokenInfo && ' Save your edit token: it is above the button.'}
           </span>
         )}
         {publishResult && !publishResult.success && (
