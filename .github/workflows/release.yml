@@ -26,7 +26,8 @@ on:
   workflow_dispatch:
 
 # One release at a time. A run that builds is never cancelled. GitHub keeps one
-# waiting run: a newer one takes its place, and it holds the older one's commits too.
+# waiting run, and any newer run takes its place: a newer push to master holds the
+# older one's commits too, but a waiting tag run must then be started again by hand.
 concurrency:
   group: release
   cancel-in-progress: false

@@ -149,3 +149,20 @@ describe('publish.sh', () => {
     expect(run('publish.sh', [draft()]).all).toContain('Latest: true (the newest release before: none)');
   });
 });
+
+describe('release.yml', () => {
+  const yml = readFileSync('.github/workflows/release.yml', 'utf8');
+  const job = (name: string) => yml.split(/^ {2}(?=[\w-]+:$)/m).find(part => part.startsWith(`${name}:`)) ?? '';
+
+  it('lets the builds upload only into the draft of prepare', () => {
+    expect(job('build-tauri')).toContain('releaseId: ${{ needs.prepare.outputs.release_id }}');
+    expect(job('build-tauri')).toContain('includeUpdaterJson: false');
+    expect(yml).not.toMatch(/tagName:|releaseDraft: false/);
+  });
+
+  it('publishes only after all builds, and never cancels a build', () => {
+    expect(job('publish')).toContain('needs: [prepare, build-tauri]');
+    expect(job('publish')).not.toMatch(/^ {4}if:/m);
+    expect(yml).toMatch(/^concurrency:\n {2}group: release\n {2}cancel-in-progress: false$/m);
+  });
+});
