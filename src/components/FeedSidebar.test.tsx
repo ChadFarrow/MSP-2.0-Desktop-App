@@ -12,12 +12,14 @@ vi.mock('../utils/localFeedStorage', () => ({
 
 const feed = (id: string, title: string) => ({ id, title, feed_type: 'album', updated_at: 1 });
 
+let view: ReturnType<typeof render>;
+
 async function open() {
-  vi.mocked(listFeedsLocal).mockResolvedValue([feed('a', 'First'), feed('b', 'Second')] as never);
+  vi.mocked(listFeedsLocal).mockResolvedValue([feed('a', 'First'), feed('b', 'Second'), feed('My Feed-01', 'Third')] as never);
   vi.mocked(loadFeedLocal).mockResolvedValue({ id: 'a' } as never);
   vi.mocked(deleteFeedLocal).mockResolvedValue(undefined as never);
   const onLoadFeed = vi.fn();
-  render(<FeedSidebar isOpen onLoadFeed={onLoadFeed} currentFeedId="b" />);
+  view = render(<FeedSidebar isOpen onLoadFeed={onLoadFeed} currentFeedId="b" />);
   await screen.findByRole('button', { name: 'First' });
   return onLoadFeed;
 }
@@ -63,6 +65,23 @@ describe('FeedSidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm? Delete First' }));
     expect(await screen.findByText('First is deleted')).toBeInTheDocument();
     expect(screen.queryByText(/Failed to delete feed/)).not.toBeInTheDocument();
+  });
+
+  it('says the type and the date of each feed, also when the file name has a space', async () => {
+    await open();
+    for (const name of ['First', 'Delete First', 'Third', 'Delete Third']) {
+      expect(screen.getByRole('button', { name })).toHaveAccessibleDescription(/album.*today/);
+    }
+  });
+
+  it('forgets an asked "Confirm?" when it closes', async () => {
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete First' }));
+    const sidebar = (isOpen: boolean) => <FeedSidebar isOpen={isOpen} onLoadFeed={vi.fn()} currentFeedId="b" />;
+    view.rerender(sidebar(false));
+    view.rerender(sidebar(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete First' }));
+    expect(deleteFeedLocal).not.toHaveBeenCalled();
   });
 
   it('does not confirm by a held key', async () => {

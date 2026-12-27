@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { listFeedsLocal, loadFeedLocal, deleteFeedLocal, formatFeedDate } from '../utils/localFeedStorage';
 import type { FeedSummary, OpenedLocalFeed } from '../utils/localFeedStorage';
 import { LiveStatus } from './LiveStatus';
@@ -19,6 +19,9 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const metaId = useId();
+  // An asked "Confirm?" does not wait in a closed sidebar.
+  if (!isOpen && deleteConfirmId) setDeleteConfirmId(null);
 
   const refreshFeeds = useCallback(async () => {
     try {
@@ -92,7 +95,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
             No local feeds yet. Save a feed to see it here.
           </div>
         )}
-        {feeds.map((feed) => {
+        {feeds.map((feed, index) => {
           const title = feed.title || 'Untitled';
           const confirming = deleteConfirmId === feed.id;
           return (
@@ -104,7 +107,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
                   type="button"
                   className="feed-sidebar-open"
                   aria-current={feed.id === currentFeedId ? 'true' : undefined}
-                  aria-describedby={`feed-meta-${feed.id}`}
+                  aria-describedby={`${metaId}-${index}`}
                   onClick={() => handleClick(feed)}
                 >
                   <span className="feed-sidebar-item-title">
@@ -115,7 +118,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
                   type="button"
                   className={`feed-sidebar-delete${confirming ? ' confirm' : ''}`}
                   aria-label={confirming ? `Confirm? Delete ${title}` : `Delete ${title}`}
-                  aria-describedby={`feed-meta-${feed.id}`}
+                  aria-describedby={`${metaId}-${index}`}
                   onClick={() => handleDelete(feed)}
                   // A held Enter presses a button again and again: it must not confirm by itself.
                   // Only Enter: a held Tab must go on.
@@ -125,7 +128,8 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
                   {confirming ? 'Confirm?' : '×'}
                 </button>
               </div>
-              <div className="feed-sidebar-item-meta" id={`feed-meta-${feed.id}`}>
+              {/* No feed.id in the id: it is a file name and can have a space. */}
+              <div className="feed-sidebar-item-meta" id={`${metaId}-${index}`}>
                 <span className={`feed-sidebar-type ${feed.feed_type}`}>
                   {feed.feed_type}
                 </span>
