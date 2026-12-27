@@ -93,14 +93,14 @@ export function RolePicker({
           Add role
         </button>
         {custom.trim() !== '' && customToken && customToken !== custom.trim() && !customPresent && (
-          <span style={{ color: 'var(--text-tertiary)', fontSize: '12px' }}>Written as "{customToken}"</span>
+          <span style={{ color: 'inherit', fontSize: '12px' }}>Written as "{customToken}"</span>
         )}
         {customPresent && (
-          <span style={{ color: 'var(--text-tertiary)', fontSize: '12px' }}>Already on</span>
+          <span style={{ color: 'inherit', fontSize: '12px' }}>Already on</span>
         )}
       </div>
       {tokens.length === 0 && (
-        <p style={{ color: 'var(--text-tertiary)', fontSize: '12px', marginTop: '4px', marginBottom: 0 }}>
+        <p style={{ color: 'inherit', fontSize: '12px', marginTop: '4px', marginBottom: 0 }}>
           Not stated: MSP writes no role.
         </p>
       )}

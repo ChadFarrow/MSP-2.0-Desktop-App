@@ -111,6 +111,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
 
     setIsPublishing(true);
     setPublishResult(null);
+    setProgress(null);
     setStepStates({
       hosting: 'pending',
       notifying: 'pending',
@@ -428,7 +429,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
           <div style={{
             marginBottom: '16px',
             padding: '12px',
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            backgroundColor: 'var(--error-bg)',
             borderRadius: '8px',
             border: '1px solid var(--danger-color)'
           }}>

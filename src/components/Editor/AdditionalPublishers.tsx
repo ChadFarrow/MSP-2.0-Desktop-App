@@ -70,7 +70,7 @@ export function AdditionalPublishers({
     <div className="form-group beta-field" style={{ marginTop: '20px' }}>
       <FieldLabel info={FIELD_INFO.otherPublishers}>Other publishers <BetaTag /></FieldLabel>
       {!primaryUsable && parties.length > 0 && (
-        <p style={{ ...note('var(--text-tertiary)'), marginTop: 0, marginBottom: '8px' }}>
+        <p style={{ ...note('inherit'), marginTop: 0, marginBottom: '8px' }}>
           No primary publisher above: MSP writes the first publisher below first.
         </p>
       )}
@@ -137,7 +137,7 @@ export function AdditionalPublishers({
                 </p>
               ) : (
                 feedUrl && !urlError && !state?.loading && !state?.error && (
-                  <p style={note('var(--text-tertiary)')}>
+                  <p style={note('inherit')}>
                     Look up the feed to fill in its GUID. Apps need the GUID to confirm the link.
                   </p>
                 )

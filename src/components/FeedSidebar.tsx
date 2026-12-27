@@ -6,12 +6,13 @@ import { LiveStatus } from './LiveStatus';
 interface FeedSidebarProps {
   isOpen: boolean;
   onLoadFeed: (feed: OpenedLocalFeed) => void;
+  onEscape?: () => void;
   onDeleteFeed?: (id: string) => void;
   currentFeedId: string | undefined;
   refreshKey?: number;
 }
 
-export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, refreshKey }: FeedSidebarProps) {
+export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, currentFeedId, refreshKey }: FeedSidebarProps) {
   const [feeds, setFeeds] = useState<FeedSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onDeleteFeed, currentFeedId, r
   };
 
   return (
-    <div className={`feed-sidebar${isOpen ? ' open' : ''}`}>
+    <div className={`feed-sidebar${isOpen ? ' open' : ''}`} onKeyDown={e => { if (e.key === 'Escape') onEscape?.(); }}>
       <div className="feed-sidebar-header">
         <h2 ref={headingRef} tabIndex={-1}>Local Feeds</h2>
       </div>

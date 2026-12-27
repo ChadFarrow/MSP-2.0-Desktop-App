@@ -69,6 +69,7 @@ describe('KeyStorageModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, Remove Key' }));
     expect((await screen.findByText(/The key of Work is removed/)).closest('[role="status"]')).not.toBeNull();
     expect(removeStoredKey).toHaveBeenCalledWith('2'.repeat(64));
+    expect(document.activeElement?.tagName).toBe('BUTTON');
     expect(document.activeElement).toHaveTextContent('Close');
   });
 

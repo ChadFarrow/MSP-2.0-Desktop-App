@@ -283,9 +283,16 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
       setConfirmRemovePubkey(null);
       setRemovedName(name);
       nsecRef.current?.focus();
-      setStoredKeyInfo(await checkStoredKey());
     } catch (e) {
       setError(extractErrorMessage(e, 'Failed to remove key'));
+      return;
+    }
+    // The key is gone, also when the new list does not come.
+    setStoredKeyInfo(prev => prev && { ...prev, keys: prev.keys.filter(k => k.pubkey !== pubkey) });
+    try {
+      setStoredKeyInfo(await checkStoredKey());
+    } catch (e) {
+      console.warn('Failed to read the saved keys again:', e);
     }
   };
 
@@ -385,7 +392,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.875rem' }}>
                         {name}
                         {!isConfirming && (
-                          <button className="link-btn link-btn-remove" onClick={() => { setConfirmRemovePubkey(key.pubkey); setRemovedName(''); }} autoFocus={keptPubkey === key.pubkey} title="Remove saved key" aria-label={`Remove the saved key of ${who}`}>✕</button>
+                          <button className="link-btn link-btn-remove" onClick={() => { setConfirmRemovePubkey(key.pubkey); setKeptPubkey(null); setRemovedName(''); }} autoFocus={keptPubkey === key.pubkey} title="Remove saved key" aria-label={`Remove the saved key of ${who}`}>✕</button>
                         )}
                       </span>
                       {isConfirming ? (
@@ -453,8 +460,6 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
             </div>
           ) : (
             <div className="nostr-connect-remote">
-              {/* Here before the text is, so that the text is spoken; the line below the code shows it. */}
-              <LiveStatus>{connectUri && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
               {!connectUri ? (
                 <>
                   <p className="connect-description">
@@ -531,6 +536,8 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
             </div>
           )}
 
+          {/* Always here, so that the text is spoken when it comes; the line below the QR code shows it. */}
+          <LiveStatus>{connectUri && !error && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
           <LiveStatus>
             {error && (
               <div className="connect-error">

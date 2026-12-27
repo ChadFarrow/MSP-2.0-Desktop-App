@@ -71,6 +71,13 @@ function AppContent() {
 
   // Sidebar state (desktop only)
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  // Zoomed in, the sidebar lies over the editor (App.css): it goes away when it is done.
+  const closeSidebarOverEditor = () => {
+    if (!window.matchMedia('(max-width: 768px)').matches) return;
+    setSidebarOpen(false);
+    sidebarToggleRef.current?.focus();
+  };
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const isDesktop = hasLocalStorage();
 
@@ -252,6 +259,7 @@ function AppContent() {
     // here: it still sees the state before, and puts an empty video or publisher feed
     // over the one just opened.
     openFeed(xml, { sourceFileName, localFile });
+    closeSidebarOverEditor();
   };
 
   return (
@@ -261,6 +269,7 @@ function AppContent() {
           <div className="header-left">
             {isDesktop && (
               <button
+                ref={sidebarToggleRef}
                 className={`sidebar-toggle${sidebarOpen ? ' active' : ''}`}
                 onClick={() => setSidebarOpen(!sidebarOpen)}
                 aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
@@ -435,6 +444,7 @@ function AppContent() {
             <FeedSidebar
               isOpen={sidebarOpen}
               onLoadFeed={handleSidebarLoadFeed}
+              onEscape={closeSidebarOverEditor}
               onDeleteFeed={(id) => dispatch({ type: 'FORGET_LOCAL_FILE', payload: id })}
               currentFeedId={activeLocalFile(state)?.id}
               refreshKey={sidebarRefreshKey}
