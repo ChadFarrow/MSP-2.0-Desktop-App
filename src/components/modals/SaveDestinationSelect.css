@@ -3,3 +3,8 @@
   outline: 2px solid var(--text-primary);
   outline-offset: -2px;
 }
+
+/* The sign of the chosen option stands on purple: the accent color is lost there. */
+.save-dest-option .save-dest-check {
+  color: var(--text-primary);
+}
