@@ -1,0 +1,15 @@
+/* The line of a track that opens and closes it. A button that looks like the
+   plain line that it was. */
+button.track-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}

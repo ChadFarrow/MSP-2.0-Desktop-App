@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { PodcastImage } from '../types/feed';
 import { PODCAST_IMAGE_PURPOSES } from '../types/feed';
 import { detectImageMetadata, suggestPurpose } from '../utils/imageMetadata';
 import { FIELD_INFO } from '../data/fieldInfo';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 
 interface PodcastImagesListProps {
   images: PodcastImage[];
@@ -15,6 +15,7 @@ const CUSTOM = '__custom__';
 const isPreset = (p?: string) => !!p && PODCAST_IMAGE_PURPOSES.some(opt => opt.value === p);
 
 export function PodcastImagesList({ images, onChange, label = 'Additional Images' }: PodcastImagesListProps) {
+  const id = useId();
   // Track which rows have the custom purpose input open (by index).
   const [customRows, setCustomRows] = useState<Set<number>>(new Set());
 
@@ -85,7 +86,7 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
 
   return (
     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-      <label className="form-label">{label}<InfoIcon text={FIELD_INFO.podcastImages} /></label>
+      <FieldLabel info={FIELD_INFO.podcastImages}>{label}</FieldLabel>
       <p style={{ fontSize: '0.85rem', opacity: 0.7, margin: '0 0 0.75rem' }}>
         Optional extra artwork apps can use in different places — e.g. a wide background for
         Now Playing screens or a banner.
@@ -95,12 +96,14 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
           const showCustom = customRows.has(index) || (!!img.purpose && !isPreset(img.purpose));
           const selectValue = showCustom ? CUSTOM : (img.purpose || '');
           return (
-            <div key={index} className="repeatable-item">
+            <div key={index} className="repeatable-item" role="group" aria-label={`${label}, ${index + 1}`}>
               <div className="repeatable-item-content">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label className="form-label">Image URL <span className="required">*</span></label>
+                    <FieldLabel htmlFor={`${id}-${index}-href`}>Image URL <span className="required" aria-hidden="true">*</span></FieldLabel>
                     <input
+                      id={`${id}-${index}-href`}
+                      aria-required="true"
                       type="url"
                       className="form-input"
                       placeholder="https://example.com/background.jpg"
@@ -110,8 +113,8 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Purpose<InfoIcon text={FIELD_INFO.podcastImagePurpose} /></label>
-                    <select className="form-input" value={selectValue} onChange={e => handlePurposeSelect(index, e.target.value)}>
+                    <FieldLabel htmlFor={`${id}-${index}-purpose`} info={FIELD_INFO.podcastImagePurpose}>Purpose</FieldLabel>
+                    <select id={`${id}-${index}-purpose`} className="form-input" value={selectValue} onChange={e => handlePurposeSelect(index, e.target.value)}>
                       <option value="">(none)</option>
                       {PODCAST_IMAGE_PURPOSES.map(opt => (
                         <option key={opt.value} value={opt.value} title={opt.description}>{opt.label} — {opt.description}</option>
@@ -122,6 +125,7 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
                       <input
                         type="text"
                         className="form-input"
+                        aria-label="Custom purpose"
                         placeholder="custom purpose token(s)"
                         value={img.purpose || ''}
                         onChange={e => update(index, { purpose: e.target.value })}
@@ -130,8 +134,9 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
                     )}
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Alt text<InfoIcon text={FIELD_INFO.podcastImageAlt} /></label>
+                    <FieldLabel htmlFor={`${id}-${index}-alt`} info={FIELD_INFO.podcastImageAlt}>Alt text</FieldLabel>
                     <input
+                      id={`${id}-${index}-alt`}
                       type="text"
                       className="form-input"
                       placeholder="Describe the image (accessibility)"
@@ -151,7 +156,7 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
                 {img.href && (
                   <img
                     src={img.href}
-                    alt={img.alt || 'preview'}
+                    alt={img.alt || `Preview of image ${index + 1}`}
                     style={{ maxHeight: '80px', maxWidth: '100%', marginTop: '0.5rem', borderRadius: '4px' }}
                     onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
                   />
@@ -161,6 +166,7 @@ export function PodcastImagesList({ images, onChange, label = 'Additional Images
                 <button
                   type="button"
                   className="btn btn-icon btn-danger"
+                  aria-label={`Remove image ${index + 1}`}
                   onClick={() => remove(index)}
                 >
                   &#10005;

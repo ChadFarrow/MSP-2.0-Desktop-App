@@ -2,6 +2,7 @@ import { useFeed } from '../../store/feedStore';
 import { useNostr } from '../../store/nostrStore';
 import { LANGUAGES, isVideoMedium } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
+import { FieldLabel } from '../FieldLabel';
 import { InfoIcon } from '../InfoIcon';
 import { ListingSelect } from '../ListingSelect';
 import { Section } from '../Section';
@@ -25,14 +26,16 @@ export function Editor() {
   const isVideo = isVideoMedium(album.medium);
 
   return (
-    <div className="main-content">
+    <main className="main-content">
       <div className="editor-panel">
         {/* Album/Video Info Section */}
         <Section title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
           <div className="form-grid">
             <div className="form-group">
-              <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} /></label>
+              <FieldLabel htmlFor="album-author" info={FIELD_INFO.author}>Artist/Band <span className="required" aria-hidden="true">*</span></FieldLabel>
               <input
+                id="album-author"
+                aria-required="true"
                 type="text"
                 className="form-input"
                 placeholder="Enter artist or band name"
@@ -41,8 +44,10 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">{isVideo ? 'Video Title' : 'Album Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.title} /></label>
+              <FieldLabel htmlFor="album-title" info={FIELD_INFO.title}>{isVideo ? 'Video Title' : 'Album Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
               <input
+                id="album-title"
+                aria-required="true"
                 type="text"
                 className="form-input"
                 placeholder={isVideo ? "Enter video title" : "Enter album title"}
@@ -51,8 +56,9 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Website<InfoIcon text={FIELD_INFO.link} /></label>
+              <FieldLabel htmlFor="album-link" info={FIELD_INFO.link}>Website</FieldLabel>
               <input
+                id="album-link"
                 type="url"
                 className="form-input"
                 placeholder="https://yourband.com"
@@ -61,8 +67,10 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Language <span className="required">*</span><InfoIcon text={FIELD_INFO.language} /></label>
+              <FieldLabel htmlFor="album-language" info={FIELD_INFO.language}>Language <span className="required" aria-hidden="true">*</span></FieldLabel>
               <select
+                id="album-language"
+                aria-required="true"
                 className="form-select"
                 value={album.language || 'en'}
                 onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { language: e.target.value } })}
@@ -73,8 +81,8 @@ export function Editor() {
               </select>
             </div>
             <div className="form-group">
-              <label className="form-label">Listing<InfoIcon text={FIELD_INFO.listing} /></label>
-              <ListingSelect value={album} onChange={flags => dispatch({ type: 'UPDATE_ALBUM', payload: flags })} />
+              <FieldLabel htmlFor="album-listing" info={FIELD_INFO.listing}>Listing</FieldLabel>
+              <ListingSelect id="album-listing" value={album} onChange={flags => dispatch({ type: 'UPDATE_ALBUM', payload: flags })} />
             </div>
             <div className="form-group" style={{ display: 'flex', alignItems: 'center', paddingTop: '28px', marginLeft: '-20px' }}>
               <Toggle
@@ -85,8 +93,10 @@ export function Editor() {
               />
             </div>
             <div className="form-group full-width">
-              <label className="form-label">Description <span className="required">*</span><InfoIcon text={FIELD_INFO.description} /></label>
+              <FieldLabel htmlFor="album-description" info={FIELD_INFO.description}>Description <span className="required" aria-hidden="true">*</span></FieldLabel>
               <textarea
+                id="album-description"
+                aria-required="true"
                 className="form-textarea"
                 placeholder="Describe your album, band members, recording info, etc."
                 value={album.description || ''}
@@ -104,8 +114,10 @@ export function Editor() {
               onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}
             />
             <div className="form-group">
-              <label className="form-label">Podcast GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
+              <FieldLabel htmlFor="album-podcastGuid" info={FIELD_INFO.podcastGuid}>Podcast GUID <span className="required" aria-hidden="true">*</span></FieldLabel>
               <input
+                id="album-podcastGuid"
+                aria-required="true"
                 type="text"
                 className="form-input"
                 placeholder="Auto-generated UUID"
@@ -114,8 +126,9 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Keywords<InfoIcon text={FIELD_INFO.keywords} /></label>
+              <FieldLabel htmlFor="album-keywords" info={FIELD_INFO.keywords}>Keywords</FieldLabel>
               <input
+                id="album-keywords"
                 type="text"
                 className="form-input"
                 placeholder="rock, indie, guitar, electronic"
@@ -124,8 +137,9 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Owner Name<InfoIcon text={FIELD_INFO.ownerName} /></label>
+              <FieldLabel htmlFor="album-ownerName" info={FIELD_INFO.ownerName}>Owner Name</FieldLabel>
               <input
+                id="album-ownerName"
                 type="text"
                 className="form-input"
                 placeholder="Your name or band name"
@@ -134,8 +148,9 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Owner Email<InfoIcon text={FIELD_INFO.ownerEmail} /></label>
+              <FieldLabel htmlFor="album-ownerEmail" info={FIELD_INFO.ownerEmail}>Owner Email</FieldLabel>
               <input
+                id="album-ownerEmail"
                 type="email"
                 className="form-input"
                 placeholder="contact@yourband.com"
@@ -144,9 +159,10 @@ export function Editor() {
               />
             </div>
             <div className="form-group">
-              <label className="form-label">Artist npub<InfoIcon text={FIELD_INFO.artistNpub} /></label>
+              <FieldLabel htmlFor="album-artistNpub" info={FIELD_INFO.artistNpub}>Artist npub</FieldLabel>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
+                  id="album-artistNpub"
                   type="text"
                   className="form-input"
                   placeholder="npub1..."
@@ -218,6 +234,6 @@ export function Editor() {
         {/* Tracks/Videos Section */}
         <TracksSection tracks={album.tracks} isVideo={isVideo} dispatch={dispatch} />
       </div>
-    </div>
+    </main>
   );
 }

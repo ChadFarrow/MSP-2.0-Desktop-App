@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Markdown from 'react-markdown';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 import { downloadAndInstallUpdate, cleanReleaseNotes } from '../../utils/updater';
 import { openUrl } from '../../utils/openUrl';
 import type { UpdateInfo, UpdateProgress } from '../../utils/updater';
@@ -54,31 +55,33 @@ export function UpdateModal({ updateInfo, onClose }: UpdateModalProps) {
       className="update-modal"
       footer={
         <div className="update-modal-footer">
-          {error && (
-            <div className="update-error">
-              {isLinux ? (
-                <>
-                  <p style={{ margin: '0 0 8px 0' }}>
-                    Auto-update failed. Linux .deb installs require elevated permissions.
-                  </p>
-                  <p style={{ margin: '0 0 8px 0' }}>
-                    Download the <code>.deb</code> from the{' '}
-                    <a
-                      href="#"
-                      onClick={(e) => { e.preventDefault(); openUrl(RELEASES_URL); }}
-                      style={{ color: 'inherit', textDecoration: 'underline' }}
-                    >
-                      releases page
-                    </a>
-                    {' '}and install manually:
-                  </p>
-                  <code style={{ fontSize: '0.85em' }}>sudo dpkg -i MSP-Studio_*_amd64.deb</code>
-                </>
-              ) : (
-                error
-              )}
-            </div>
-          )}
+          <LiveStatus>
+            {error && (
+              <div className="update-error">
+                {isLinux ? (
+                  <>
+                    <p style={{ margin: '0 0 8px 0' }}>
+                      ⚠ Auto-update failed. Linux .deb installs require elevated permissions.
+                    </p>
+                    <p style={{ margin: '0 0 8px 0' }}>
+                      Download the <code>.deb</code> from the{' '}
+                      <a
+                        href="#"
+                        onClick={(e) => { e.preventDefault(); openUrl(RELEASES_URL); }}
+                        style={{ color: 'inherit', textDecoration: 'underline' }}
+                      >
+                        releases page
+                      </a>
+                      {' '}and install manually:
+                    </p>
+                    <code style={{ fontSize: '0.85em' }}>sudo dpkg -i MSP-Studio_*_amd64.deb</code>
+                  </>
+                ) : (
+                  <>⚠ {error}</>
+                )}
+              </div>
+            )}
+          </LiveStatus>
           <div className="update-modal-buttons">
             <button
               className="btn btn-secondary"
@@ -101,13 +104,27 @@ export function UpdateModal({ updateInfo, onClose }: UpdateModalProps) {
       <div className="update-modal-content">
         <div className="update-version-info">
           <span className="update-version-current">v{updateInfo.currentVersion}</span>
-          <span className="update-version-arrow">-&gt;</span>
+          <span className="update-version-arrow" aria-hidden="true">-&gt;</span>
           <span className="update-version-new">v{updateInfo.version}</span>
         </div>
 
+        {/* The start is read out; the numbers after it are in the progress bar. */}
+        <LiveStatus>
+          {isDownloading && <p className="update-progress-text">Downloading the update. The app restarts by itself.</p>}
+        </LiveStatus>
+
         {isDownloading && progress && (
           <div className="update-progress">
-            <div className="update-progress-bar">
+            <div
+              className="update-progress-bar"
+              role="progressbar"
+              aria-label="Download of the update"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              // With no total there is no percent: a progress bar with no value says "busy".
+              aria-valuenow={progress.total ? getProgressPercent() : undefined}
+              aria-valuetext={progress.total ? undefined : `${formatBytes(progress.downloaded)} downloaded`}
+            >
               <div
                 className="update-progress-fill"
                 style={{ width: `${getProgressPercent()}%` }}
@@ -123,8 +140,8 @@ export function UpdateModal({ updateInfo, onClose }: UpdateModalProps) {
 
         {updateInfo.body && cleanReleaseNotes(updateInfo.body) && (
           <div className="update-release-notes">
-            <h4>Release Notes</h4>
-            <div className="update-release-notes-content">
+            <h3>Release Notes</h3>
+            <div className="update-release-notes-content" role="region" aria-label="Release Notes" tabIndex={0}>
               <Markdown>{cleanReleaseNotes(updateInfo.body)!}</Markdown>
             </div>
           </div>

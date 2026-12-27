@@ -23,7 +23,7 @@ Read this before adding or changing a Save destination or Import source, or anyt
 - **Link Credentials reads only** (`linkHostedFeed()`): it checks the token and that the feed is the one in the editor, then saves the record. Never verify a token by uploading: the editor can hold an older version, or another feed.
 - The help popup (`showHelp`) is a hand-written list; keep it in step with `SAVE_DESTINATIONS`.
 - Podping has its own toolbar button (`PodpingModal.tsx`); it is not a Save destination.
-- The picker is a custom dropdown (a native `<option>` holds one line of plain text). Its menu is portaled to `document.body` with `position: fixed` (`openDestMenu()`) to escape the modal's `overflow`, at `z-index: 1100` above `.modal-overlay` (1000), flips up when there is more room, and caps at 340px. The capture-phase scroll-to-close listener ignores scrolls inside the menu, or scrolling the list would close it. Styles: `.save-dest*` in `App.css`.
+- The picker is a custom dropdown (a native `<option>` holds one line of plain text). It is `SaveDestinationSelect.tsx`, a select-only combobox: the focus stays on the button. Its menu has `position: fixed` to escape the modal's `overflow` (which holds while `.modal` and `.modal-content` have no `transform`, `filter` or `backdrop-filter`), at `z-index: 1100`, flips up when there is more room, and caps at 340px. The capture-phase scroll-to-close listener ignores scrolls inside the menu, or scrolling the list would close it. Styles: `.save-dest*` in `App.css`.
 
 ## Experimental: local dev only
 

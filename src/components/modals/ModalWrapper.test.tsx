@@ -239,4 +239,29 @@ describe('ModalWrapper', () => {
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(confirmButton);
   });
+
+  // Safari and the app's web view give no Tab stop to a box that only scrolls.
+  it('lets the keys scroll a long text, and adds no Tab stop to a short one or beside a control', () => {
+    const heights = (scroll: number) => {
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(scroll);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    };
+    const show = (children: React.ReactNode) => (
+      <ModalWrapper isOpen={true} onClose={vi.fn()} title={title}>{children}</ModalWrapper>
+    );
+    heights(500);
+    const { rerender } = render(show(<p>{content}</p>));
+    const box = screen.getByText(content).parentElement!;
+    expect(box).toHaveAttribute('tabindex', '0');
+
+    rerender(show(<><p>{content}</p><input aria-label="Name" /></>));
+    expect(box).not.toHaveAttribute('tabindex');
+
+    rerender(show(<p>{content}</p>));
+    expect(box).toHaveAttribute('tabindex', '0');
+    heights(80);
+    fireEvent(window, new Event('resize'));
+    expect(box).not.toHaveAttribute('tabindex');
+    vi.restoreAllMocks();
+  });
 });

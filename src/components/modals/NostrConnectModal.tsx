@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useNostr } from '../../store/nostrStore';
 import { hasNip07Extension } from '../../utils/nostrSigner';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 import {
   isTauri,
   loginWithNsec,
@@ -44,6 +45,9 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [unlockPubkey, setUnlockPubkey] = useState<string | null>(null);
   const [confirmRemovePubkey, setConfirmRemovePubkey] = useState<string | null>(null);
+  const [keptPubkey, setKeptPubkey] = useState<string | null>(null);
+  const [removedName, setRemovedName] = useState('');
+  const nsecRef = useRef<HTMLInputElement>(null);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [pendingNsec, setPendingNsec] = useState<string | null>(null);
   const [checkingStoredKey, setCheckingStoredKey] = useState(isTauri());
@@ -270,6 +274,28 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
     onClose();
   };
 
+  // The call is as it was; the rest says what happened and gives the focus a place,
+  // because the button that had it is gone.
+  const handleRemoveStoredKey = async (pubkey: string, name: string) => {
+    setError(null);
+    try {
+      await removeStoredKey(pubkey);
+      setConfirmRemovePubkey(null);
+      setRemovedName(name);
+      nsecRef.current?.focus();
+    } catch (e) {
+      setError(extractErrorMessage(e, 'Failed to remove key'));
+      return;
+    }
+    // The key is gone, also when the new list does not come.
+    setStoredKeyInfo(prev => prev && { ...prev, keys: prev.keys.filter(k => k.pubkey !== pubkey) });
+    try {
+      setStoredKeyInfo(await checkStoredKey());
+    } catch (e) {
+      console.warn('Failed to read the saved keys again:', e);
+    }
+  };
+
   const visibleKeys = storedKeyInfo?.keys?.filter(k => k.pubkey !== excludePubkey) ?? [];
 
   // Show loading while checking for stored key
@@ -303,6 +329,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           {isDesktop && (
             <button
               className={`modal-tab ${tab === 'nsec' ? 'active' : ''}`}
+              aria-pressed={tab === 'nsec'}
               onClick={() => { setTab('nsec'); setError(null); setConnectUri(null); }}
             >
               Private Key
@@ -311,6 +338,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           {!isDesktop && (
             <button
               className={`modal-tab ${tab === 'extension' ? 'active' : ''}`}
+              aria-pressed={tab === 'extension'}
               onClick={() => { setTab('extension'); setError(null); setConnectUri(null); }}
             >
               Browser Extension
@@ -318,6 +346,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
           )}
           <button
             className={`modal-tab ${tab === 'remote' ? 'active' : ''}`}
+            aria-pressed={tab === 'remote'}
             onClick={() => { setTab('remote'); setError(null); setConnectUri(null); }}
           >
             Remote Signer
@@ -330,6 +359,10 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
               Enter your Nostr private key (nsec) to sign in. Your key will be encrypted and stored securely on this device.
             </p>
 
+            <LiveStatus>
+              {removedName && <p className="connect-description">✓ The saved key of {removedName} is removed.</p>}
+            </LiveStatus>
+
             {visibleKeys.length > 0 && (
               <div className="stored-key-notice">
                 <p style={{ marginBottom: '8px' }}>Saved key{visibleKeys.length > 1 ? 's' : ''}:</p>
@@ -337,6 +370,9 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   const profile = keyProfiles[key.pubkey];
                   const npub = hexToNpub(key.pubkey);
                   const isConfirming = confirmRemovePubkey === key.pubkey;
+                  const name = profile?.name || key.label || truncateNpub(npub);
+                  // Two keys can have the same name, so a button that is only heard says the npub too.
+                  const who = name === truncateNpub(npub) ? name : `${name}, ${truncateNpub(npub)}`;
                   return (
                     <div
                       key={key.pubkey}
@@ -354,23 +390,19 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                         </span>
                       )}
                       <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.875rem' }}>
-                        {profile?.name || key.label || truncateNpub(npub)}
+                        {name}
                         {!isConfirming && (
-                          <button className="link-btn" style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginLeft: '6px', verticalAlign: 'middle' }} onClick={() => setConfirmRemovePubkey(key.pubkey)} title="Remove saved key">✕</button>
+                          <button className="link-btn link-btn-remove" onClick={() => { setConfirmRemovePubkey(key.pubkey); setKeptPubkey(null); setRemovedName(''); }} autoFocus={keptPubkey === key.pubkey} title="Remove saved key" aria-label={`Remove the saved key of ${who}`}>✕</button>
                         )}
                       </span>
                       {isConfirming ? (
                         <>
-                          <button className="link-btn" style={{ color: 'var(--color-danger, #e53e3e)' }} onClick={async () => {
-                            await removeStoredKey(key.pubkey);
-                            setConfirmRemovePubkey(null);
-                            const updated = await checkStoredKey();
-                            setStoredKeyInfo(updated);
-                          }}>Remove</button>
-                          <button className="link-btn" onClick={() => setConfirmRemovePubkey(null)}>Cancel</button>
+                          <button className="link-btn" aria-label={`Remove the saved key of ${who}`} style={{ color: 'var(--error)' }} onClick={() => handleRemoveStoredKey(key.pubkey, name)}>Remove</button>
+                          {/* The ✕ that had the focus is gone. Cancel takes it, so a held Enter removes nothing. */}
+                          <button className="link-btn" autoFocus aria-label={`Cancel: keep the saved key of ${who}`} onClick={() => { setKeptPubkey(key.pubkey); setConfirmRemovePubkey(null); }}>Cancel</button>
                         </>
                       ) : (
-                        <button className="link-btn" onClick={() => { setUnlockPubkey(key.pubkey); setShowUnlockModal(true); }}>Unlock</button>
+                        <button className="link-btn" aria-label={`Unlock ${who}`} onClick={() => { setUnlockPubkey(key.pubkey); setShowUnlockModal(true); }}>Unlock</button>
                       )}
                     </div>
                   );
@@ -382,13 +414,14 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
               <label htmlFor="nsec-input">Private Key</label>
               <input
                 id="nsec-input"
+                ref={nsecRef}
                 type="password"
                 className="form-input"
                 placeholder="nsec1... or hex private key"
                 value={nsecInput}
                 onChange={e => setNsecInput(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleNsecLogin()}
-                disabled={connecting}
+                onKeyDown={e => e.key === 'Enter' && !connecting && handleNsecLogin()}
+                readOnly={connecting}
                 autoFocus
               />
             </div>
@@ -434,7 +467,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </p>
 
                   <div className="connect-option">
-                    <h4>Option 1: Scan QR Code</h4>
+                    <h3>Option 1: Scan QR Code</h3>
                     <p>Generate a connection QR code to scan with your signer app.</p>
                     <button
                       className="btn btn-primary"
@@ -450,11 +483,12 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </div>
 
                   <div className="connect-option">
-                    <h4>Option 2: Paste Bunker URI</h4>
+                    <h3>Option 2: Paste Bunker URI</h3>
                     <p>Paste a bunker:// URI from your signer app.</p>
                     <input
                       type="text"
                       className="form-input"
+                      aria-label="Bunker URI"
                       placeholder="bunker://..."
                       value={bunkerUri}
                       onChange={e => setBunkerUri(e.target.value)}
@@ -477,12 +511,10 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                   </p>
 
                   <div className="qr-code-wrapper">
-                    <canvas ref={canvasRef} />
+                    <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                   </div>
 
-                  <p className="connect-waiting">
-                    Waiting for connection...
-                  </p>
+                  {!error && <p className="connect-waiting" aria-hidden="true">Waiting for connection...</p>}
 
                   <div className="connect-qr-actions">
                     <button className="btn btn-secondary" onClick={handleCopyUri}>
@@ -502,11 +534,15 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
             </div>
           )}
 
-          {error && (
-            <div className="connect-error">
-              {error}
-            </div>
-          )}
+          {/* Always here, so that the text is spoken when it comes; the line below the QR code shows it. */}
+          <LiveStatus>{connectUri && !error && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
+          <LiveStatus>
+            {error && (
+              <div className="connect-error">
+                ⚠ {error}
+              </div>
+            )}
+          </LiveStatus>
       </ModalWrapper>
 
       {/* Unlock modal for password-protected stored key */}

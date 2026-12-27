@@ -66,10 +66,19 @@ function AppContent() {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { state: nostrState, logout: nostrLogout, loginWithProfile } = useNostr();
 
   // Sidebar state (desktop only)
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  // Zoomed in, the sidebar lies over the editor (App.css): it goes away when it is done.
+  const sidebarCoversEditor = () => window.matchMedia('(max-width: 768px)').matches;
+  const closeSidebarOverEditor = () => {
+    if (!sidebarCoversEditor()) return;
+    setSidebarOpen(false);
+    sidebarToggleRef.current?.focus();
+  };
   const [sidebarRefreshKey, setSidebarRefreshKey] = useState(0);
   const isDesktop = hasLocalStorage();
 
@@ -251,6 +260,7 @@ function AppContent() {
     // here: it still sees the state before, and puts an empty video or publisher feed
     // over the one just opened.
     openFeed(xml, { sourceFileName, localFile });
+    closeSidebarOverEditor();
   };
 
   return (
@@ -260,8 +270,10 @@ function AppContent() {
           <div className="header-left">
             {isDesktop && (
               <button
+                ref={sidebarToggleRef}
                 className={`sidebar-toggle${sidebarOpen ? ' active' : ''}`}
                 onClick={() => setSidebarOpen(!sidebarOpen)}
+                onKeyDown={e => { if (e.key === 'Escape') closeSidebarOverEditor(); }}
                 aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
                 title="Toggle feed sidebar"
               >
@@ -275,6 +287,7 @@ function AppContent() {
             {/* Feed Type Dropdown */}
             <select
               className="feed-type-select"
+              aria-label="Feed type"
               value={state.feedType}
               onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
             >
@@ -285,8 +298,20 @@ function AppContent() {
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
+            <div
+              className="header-dropdown"
+              ref={dropdownRef}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || !showDropdown) return;
+                setShowDropdown(false);
+                dropdownTriggerRef.current?.focus();
+              }}
+              onBlur={e => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+              }}
+            >
               <button
+                ref={dropdownTriggerRef}
                 className="btn btn-secondary btn-small dropdown-trigger"
                 onClick={() => setShowDropdown(!showDropdown)}
                 aria-expanded={showDropdown}
@@ -295,7 +320,9 @@ function AppContent() {
                 ☰
               </button>
               {showDropdown && (
-                <div className="dropdown-menu">
+                // Each item closes the menu. The focus goes back to its button, so that
+                // a dialog that the item opened can return it there too.
+                <div className="dropdown-menu" onClick={() => dropdownTriggerRef.current?.focus()}>
                   <button
                     className="dropdown-item"
                     onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
@@ -419,12 +446,14 @@ function AppContent() {
             <FeedSidebar
               isOpen={sidebarOpen}
               onLoadFeed={handleSidebarLoadFeed}
+              onEscape={closeSidebarOverEditor}
               onDeleteFeed={(id) => dispatch({ type: 'FORGET_LOCAL_FILE', payload: id })}
               currentFeedId={activeLocalFile(state)?.id}
               refreshKey={sidebarRefreshKey}
             />
           )}
-          <div className="app-content">
+          {/* Zoomed in, the open sidebar would cover what gets the focus here. */}
+          <div className="app-content" onFocus={() => { if (sidebarOpen && sidebarCoversEditor()) setSidebarOpen(false); }}>
             {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
           </div>
         </div>

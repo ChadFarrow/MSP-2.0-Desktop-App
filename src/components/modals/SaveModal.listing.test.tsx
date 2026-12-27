@@ -29,7 +29,7 @@ function album(listing: { itunesBlock: boolean }): Album {
 
 function renderModal(feed: Album) {
   render(<SaveModal onClose={vi.fn()} album={feed} isDirty={false} isLoggedIn={false} />);
-  fireEvent.click(screen.getByRole('button', { name: /Save Destination/ }));
+  fireEvent.click(screen.getByRole('combobox', { name: /Save Destination/ }));
   fireEvent.click(screen.getByRole('option', { name: /Host on MSP/ }));
 }
 

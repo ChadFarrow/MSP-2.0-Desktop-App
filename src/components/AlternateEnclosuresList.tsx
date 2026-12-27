@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import type { AlternateEnclosure } from '../types/feed';
 import { createEmptyAlternateEnclosure } from '../types/feed';
 import { AUDIO_EXTENSION_LIST, AUDIO_FILE_TYPES, isKnownAudioFormat, measureMediaSize } from '../utils/audioUtils';
@@ -6,7 +6,7 @@ import { createMeasurer, isVideoType, typeChange, urlChange, type MeasuredField 
 import { detectVideoHeight, matchVideoExtension, VIDEO_EXTENSION_LIST, VIDEO_FILE_TYPES } from '../utils/videoUtils';
 import { FIELD_INFO } from '../data/fieldInfo';
 import { BetaTag } from './BetaTag';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 
 interface AlternateEnclosuresListProps {
   enclosures: AlternateEnclosure[];
@@ -38,6 +38,7 @@ const KNOWN_TYPES = [...AUDIO_FILE_TYPES, ...VIDEO_FILE_TYPES];
  * extra sources...) are kept from an imported feed and written back as is.
  */
 export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canAdd = true }: AlternateEnclosuresListProps) {
+  const id = useId();
   const update = (id: string, patch: Partial<AlternateEnclosure>) =>
     onChange(enclosures.map(enc => (enc.id === id ? { ...enc, ...patch } : enc)));
 
@@ -62,18 +63,19 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
 
   return (
     <div className="form-group beta-field" style={{ gridColumn: '1 / -1' }}>
-      <label className="form-label">Alternate Versions <BetaTag /><InfoIcon text={FIELD_INFO.alternateEnclosures} /></label>
+      <FieldLabel info={FIELD_INFO.alternateEnclosures}>Alternate Versions <BetaTag /></FieldLabel>
       <div className="repeatable-list">
         {enclosures.map((enc, index) => {
           const url = enc.sources[0]?.uri || '';
           const isVideoVersion = isVideoType(enc.type);
           return (
-            <div key={enc.id} className="repeatable-item">
+            <div key={enc.id} className="repeatable-item" role="group" aria-label={`Alternate version ${index + 1}`}>
               <div className="repeatable-item-content">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label className="form-label">Title<InfoIcon text={FIELD_INFO.alternateEnclosureTitle} /></label>
+                    <FieldLabel htmlFor={`${id}-${index}-title`} info={FIELD_INFO.alternateEnclosureTitle}>Title</FieldLabel>
                     <input
+                      id={`${id}-${index}-title`}
                       type="text"
                       className="form-input"
                       placeholder="e.g., Lossless or Music Video"
@@ -83,8 +85,10 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">File Type <span className="required">*</span></label>
+                    <FieldLabel htmlFor={`${id}-${index}-type`}>File Type <span className="required" aria-hidden="true">*</span></FieldLabel>
                     <select
+                      id={`${id}-${index}-type`}
+                      aria-required="true"
                       className="form-select"
                       aria-label={`Alternate version ${index + 1} file type`}
                       value={enc.type}
@@ -114,8 +118,9 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                     </select>
                   </div>
                   <div className="form-group">
-                    <label className="form-label">File Size (bytes)<InfoIcon text={FIELD_INFO.alternateEnclosureLength} /></label>
+                    <FieldLabel htmlFor={`${id}-${index}-length`} info={FIELD_INFO.alternateEnclosureLength}>File Size (bytes)</FieldLabel>
                     <input
+                      id={`${id}-${index}-length`}
                       type="text"
                       inputMode="numeric"
                       className="form-input"
@@ -126,8 +131,9 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                   </div>
                   {isVideoVersion && (
                     <div className="form-group">
-                      <label className="form-label">Height (pixels)<InfoIcon text={FIELD_INFO.alternateEnclosureHeight} /></label>
+                      <FieldLabel htmlFor={`${id}-${index}-height`} info={FIELD_INFO.alternateEnclosureHeight}>Height (pixels)</FieldLabel>
                       <input
+                        id={`${id}-${index}-height`}
                         type="text"
                         inputMode="numeric"
                         className="form-input"
@@ -139,10 +145,10 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                   )}
                 </div>
                 <div className="form-group" style={{ marginTop: '1rem' }}>
-                  <label className="form-label">
-                    {isVideoVersion ? 'Video URL' : 'Audio URL'} <span className="required">*</span>
-                  </label>
+                  <FieldLabel htmlFor={`${id}-${index}-url`}>{isVideoVersion ? 'Video URL' : 'Audio URL'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                   <input
+                    id={`${id}-${index}-url`}
+                    aria-required="true"
                     type="url"
                     className="form-input"
                     aria-label={`Alternate version ${index + 1} URL`}
@@ -162,7 +168,7 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                   />
                   {url.trim() && !isKnownAudioFormat(url) && !matchVideoExtension(url) && (
                     <div style={{ color: 'var(--warning, #b8860b)', fontSize: '0.85em', marginTop: '4px' }}>
-                      URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}) or video extension ({VIDEO_EXTENSION_LIST}). Podcast apps may not play it.
+                      ⚠ URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}) or video extension ({VIDEO_EXTENSION_LIST}). Podcast apps may not play it.
                     </div>
                   )}
                   {enc.sources.length > 1 && (
@@ -178,6 +184,7 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                         key={url}
                         src={url}
                         controls
+                        aria-label={`Play alternate version ${index + 1}`}
                         preload="none"
                         style={{ width: '100%', marginTop: '8px', maxHeight: '300px' }}
                         onError={e => { (e.target as HTMLVideoElement).style.display = 'none'; }}
@@ -187,6 +194,7 @@ export function AlternateEnclosuresList({ enclosures, onChange, onMeasured, canA
                         key={url}
                         src={url}
                         controls
+                        aria-label={`Play alternate version ${index + 1}`}
                         preload="none"
                         style={{ width: '100%', marginTop: '8px' }}
                         onError={e => { (e.target as HTMLAudioElement).style.display = 'none'; }}

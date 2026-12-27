@@ -7,6 +7,7 @@
 
 import { useState, useEffect } from 'react';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 import {
   storeKeyWithPassword,
   storeKeyWithoutPassword,
@@ -58,6 +59,9 @@ export function KeyStorageModal({
   const [loading, setLoading] = useState(false);
   const [selectedPubkey, setSelectedPubkey] = useState<string | null>(null);
   const [keyToRemove, setKeyToRemove] = useState<string | null>(null);
+  const [keptKey, setKeptKey] = useState<string | null>(null);
+  const [removedName, setRemovedName] = useState('');
+  const [choosingByKey, setChoosingByKey] = useState(false);
   const [profileCache, setProfileCache] = useState<Record<string, ProfileInfo>>({});
   const [loadingProfiles, setLoadingProfiles] = useState<Set<string>>(new Set());
 
@@ -109,6 +113,9 @@ export function KeyStorageModal({
     setError(null);
     setLoading(false);
     setKeyToRemove(null);
+    setKeptKey(null);
+    setRemovedName('');
+    setChoosingByKey(false);
   };
 
   const handleClose = () => {
@@ -190,8 +197,11 @@ export function KeyStorageModal({
     setError(null);
 
     try {
+      const removed = keys.find(k => k.pubkey === keyToRemove);
       await removeStoredKey(keyToRemove);
       setKeyToRemove(null);
+      setKeptKey(null);
+      setRemovedName(removed ? keyName(removed) : 'this account');
       // Select another key if available
       const remaining = keys.filter(k => k.pubkey !== keyToRemove);
       if (remaining.length > 0) {
@@ -207,17 +217,34 @@ export function KeyStorageModal({
     }
   };
 
+  const shortNpub = (key: StoredKeyEntry) => {
+    const npub = hexToNpub(key.pubkey);
+    return `${npub.slice(0, 12)}...${npub.slice(-8)}`;
+  };
+
+  const keyName = (key: StoredKeyEntry) => key.label || profileCache[key.pubkey]?.displayName || 'Unnamed Key';
+
   const renderKeyItem = (key: StoredKeyEntry, selectable: boolean = false) => {
     const profile = profileCache[key.pubkey];
-    const npub = hexToNpub(key.pubkey);
-    const isSelected = key.pubkey === selectedPubkey;
+    // The key that Unlock uses, also when the last choice is no longer in the list.
+    const isSelected = key.pubkey === selectedKey?.pubkey;
 
+    // A choice between accounts is a group of radio buttons: the arrows move it.
+    const Item = selectable ? 'label' : 'div';
     return (
-      <div
+      <Item
         key={key.pubkey}
         className={`key-item ${selectable ? 'selectable' : ''} ${isSelected && selectable ? 'selected' : ''}`}
-        onClick={selectable ? () => setSelectedPubkey(key.pubkey) : undefined}
       >
+        {selectable && (
+          <input
+            type="radio"
+            name="key-account"
+            className="key-radio"
+            checked={isSelected}
+            onChange={() => setSelectedPubkey(key.pubkey)}
+          />
+        )}
         {profile?.picture ? (
           <img src={profile.picture} alt="" className="key-avatar" />
         ) : (
@@ -227,16 +254,16 @@ export function KeyStorageModal({
         )}
         <div className="key-details">
           <span className="key-name">
-            {key.label || profile?.displayName || 'Unnamed Key'}
+            {keyName(key)}
           </span>
           <code className="key-npub">
-            {npub.slice(0, 12)}...{npub.slice(-8)}
+            {shortNpub(key)}
           </code>
           <span className="key-mode">
             {key.mode === 'password' ? '🔒 Password' : '💻 Device'}
           </span>
         </div>
-      </div>
+      </Item>
     );
   };
 
@@ -305,7 +332,7 @@ export function KeyStorageModal({
         </div>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      <LiveStatus>{error && <div className="error-message">⚠ {error}</div>}</LiveStatus>
 
       <div className="modal-actions">
         <button
@@ -331,7 +358,7 @@ export function KeyStorageModal({
       </p>
 
       {keys.length > 1 && (
-        <div className="key-list">
+        <div className="key-list" role="radiogroup" aria-label="Account" onKeyDown={e => { if (e.key.startsWith('Arrow')) setChoosingByKey(true); }}>
           {keys.map(key => renderKeyItem(key, true))}
         </div>
       )}
@@ -347,14 +374,16 @@ export function KeyStorageModal({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
-            disabled={loading}
-            autoFocus
-            onKeyDown={(e) => e.key === 'Enter' && handleUnlock()}
+            // Not disabled: that would take the focus out of the field, also after a wrong password.
+            readOnly={loading}
+            // Not while the arrows go through the accounts: the field would take the focus from them.
+            autoFocus={!choosingByKey}
+            onKeyDown={(e) => e.key === 'Enter' && !loading && handleUnlock()}
           />
         </div>
       )}
 
-      {error && <div className="error-message">{error}</div>}
+      <LiveStatus>{error && <div className="error-message">⚠ {error}</div>}</LiveStatus>
 
       <div className="modal-actions">
         <button
@@ -373,6 +402,10 @@ export function KeyStorageModal({
 
   const renderManageMode = () => (
     <>
+      <LiveStatus>
+        {removedName && <p className="modal-description">✓ The key of {removedName} is removed.</p>}
+      </LiveStatus>
+
       {!keyToRemove ? (
         <>
           <p className="modal-description">
@@ -385,8 +418,10 @@ export function KeyStorageModal({
                 {renderKeyItem(key)}
                 <button
                   className="btn btn-small btn-danger"
-                  onClick={() => setKeyToRemove(key.pubkey)}
+                  onClick={() => { setKeyToRemove(key.pubkey); setRemovedName(''); }}
                   title="Remove key"
+                  aria-label={`Remove the key of ${keyName(key)}, ${shortNpub(key)}`}
+                  autoFocus={keptKey === key.pubkey}
                 >
                   ✕
                 </button>
@@ -398,17 +433,18 @@ export function KeyStorageModal({
             <p className="no-keys">No saved keys.</p>
           )}
 
-          {error && <div className="error-message">{error}</div>}
+          <LiveStatus>{error && <div className="error-message">⚠ {error}</div>}</LiveStatus>
 
           <div className="modal-actions">
-            <button className="btn btn-secondary" onClick={handleClose}>
+            {/* After a removal the button that had the focus is gone. */}
+            <button className="btn btn-secondary" onClick={handleClose} autoFocus={!!removedName}>
               Close
             </button>
           </div>
         </>
       ) : (
         <>
-          <div className="security-warning">
+          <div className="security-warning" id="key-remove-question">
             Are you sure you want to remove this key?
             You will need to enter the nsec again to use this account.
           </div>
@@ -416,7 +452,7 @@ export function KeyStorageModal({
           {keys.find(k => k.pubkey === keyToRemove) &&
             renderKeyItem(keys.find(k => k.pubkey === keyToRemove)!)}
 
-          {error && <div className="error-message">{error}</div>}
+          <LiveStatus>{error && <div className="error-message">⚠ {error}</div>}</LiveStatus>
 
           <div className="modal-actions">
             <button
@@ -428,8 +464,11 @@ export function KeyStorageModal({
             </button>
             <button
               className="btn btn-secondary"
-              onClick={() => setKeyToRemove(null)}
+              onClick={() => { setKeptKey(keyToRemove); setKeyToRemove(null); }}
               disabled={loading}
+              // The ✕ that had the focus is gone.
+              autoFocus
+              aria-describedby="key-remove-question"
             >
               Cancel
             </button>

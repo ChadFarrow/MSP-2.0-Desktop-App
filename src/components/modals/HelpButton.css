@@ -1,0 +1,13 @@
+/* On top of .import-help-icon in App.css: no button border, and a 26 px target
+   around the circle. */
+button.import-help-icon {
+  position: relative;
+  border: none;
+  padding: 0;
+}
+
+button.import-help-icon::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}

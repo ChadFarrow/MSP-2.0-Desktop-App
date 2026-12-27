@@ -4,7 +4,7 @@ import type { FeedAction } from '../../store/feedStore';
 import { PERSON_GROUPS, PERSON_ROLES, createEmptyPersonRole } from '../../types/feed';
 import type { PersonGroup } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
-import { InfoIcon } from '../InfoIcon';
+import { FieldLabel } from '../FieldLabel';
 import { Section } from '../Section';
 import { RolesModal } from '../modals/RolesModal';
 
@@ -21,12 +21,13 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
       <Section title="Credits / Persons" icon="&#128100;">
         <div className="repeatable-list">
           {persons.map((person, personIndex) => (
-            <div key={personIndex} className="repeatable-item">
+            <div key={personIndex} className="repeatable-item" role="group" aria-label={`Person ${personIndex + 1}`}>
               <div className="repeatable-item-content">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label className="form-label">Name<InfoIcon text={FIELD_INFO.personName} /></label>
+                    <FieldLabel htmlFor={`person-${personIndex}-name`} info={FIELD_INFO.personName}>Name</FieldLabel>
                     <input
+                      id={`person-${personIndex}-name`}
                       type="text"
                       className="form-input"
                       placeholder="Person name"
@@ -38,8 +39,9 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Website<InfoIcon text={FIELD_INFO.personHref} /></label>
+                    <FieldLabel htmlFor={`person-${personIndex}-href`} info={FIELD_INFO.personHref}>Website</FieldLabel>
                     <input
+                      id={`person-${personIndex}-href`}
                       type="url"
                       className="form-input"
                       placeholder="https://..."
@@ -51,8 +53,9 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Photo URL<InfoIcon text={FIELD_INFO.personImg} /></label>
+                    <FieldLabel htmlFor={`person-${personIndex}-img`} info={FIELD_INFO.personImg}>Photo URL</FieldLabel>
                     <input
+                      id={`person-${personIndex}-img`}
                       type="url"
                       className="form-input"
                       placeholder="https://..."
@@ -70,7 +73,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                   {/* Left column: Roles section */}
                   <div className="person-roles-section" style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                      <label className="form-label" style={{ margin: 0 }}>Roles<InfoIcon text={FIELD_INFO.personRole} /></label>
+                      <FieldLabel info={FIELD_INFO.personRole} style={{ margin: 0 }}>Roles</FieldLabel>
                       <button
                         className="btn btn-secondary"
                         style={{ fontSize: '14px', padding: '8px 16px' }}
@@ -93,6 +96,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                           <select
                             className="form-select"
                             style={{ minWidth: '180px', padding: '8px 12px', fontSize: '14px' }}
+                            aria-label={`Role ${roleIndex + 1}: group`}
                             value={role.group}
                             onChange={e => {
                               const newGroup = e.target.value as PersonGroup;
@@ -110,6 +114,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                           <select
                             className="form-select"
                             style={{ minWidth: '200px', padding: '8px 12px', fontSize: '14px' }}
+                            aria-label={`Role ${roleIndex + 1}`}
                             value={role.role}
                             onChange={e => dispatch({
                               type: 'UPDATE_PERSON_ROLE',
@@ -129,6 +134,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                                 payload: { personIndex, roleIndex }
                               })}
                               title="Remove role"
+                              aria-label={`Remove role ${roleIndex + 1}`}
                             >
                               &#10005;
                             </button>
@@ -170,7 +176,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
                       {person.img ? (
                         <img
                           src={person.img}
-                          alt={person.name || 'Person thumbnail'}
+                          alt={`Photo of ${person.name || 'this person'}`}
                           style={{
                             width: '100%',
                             display: 'block'
@@ -206,6 +212,7 @@ export function CreditsSection({ persons, dispatch }: CreditsSectionProps) {
               <div className="repeatable-item-actions">
                 <button
                   className="btn btn-icon btn-danger"
+                  aria-label={`Remove person ${personIndex + 1}`}
                   onClick={() => dispatch({ type: 'REMOVE_PERSON', payload: personIndex })}
                 >
                   &#10005;

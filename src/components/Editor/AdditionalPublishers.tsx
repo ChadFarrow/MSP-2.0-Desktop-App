@@ -5,7 +5,8 @@ import { isUsableParty, samePublisher, urlKey } from '../../utils/publisherParti
 import { lookupPublisherFeed } from '../../utils/publisherLookup';
 import { withRole } from '../../utils/publisherRole';
 import { BetaTag } from '../BetaTag';
-import { InfoIcon } from '../InfoIcon';
+import { FieldLabel } from '../FieldLabel';
+import { LiveStatus } from '../LiveStatus';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { RolePicker } from '../RolePicker';
 
@@ -67,9 +68,9 @@ export function AdditionalPublishers({
 
   return (
     <div className="form-group beta-field" style={{ marginTop: '20px' }}>
-      <label className="form-label">Other publishers <BetaTag /><InfoIcon text={FIELD_INFO.otherPublishers} /></label>
+      <FieldLabel info={FIELD_INFO.otherPublishers}>Other publishers <BetaTag /></FieldLabel>
       {!primaryUsable && parties.length > 0 && (
-        <p style={{ ...note('var(--text-tertiary)'), marginTop: 0, marginBottom: '8px' }}>
+        <p style={{ ...note('inherit'), marginTop: 0, marginBottom: '8px' }}>
           No primary publisher above: MSP writes the first publisher below first.
         </p>
       )}
@@ -91,6 +92,7 @@ export function AdditionalPublishers({
                 className="form-input"
                 placeholder="https://example.com/label-feed.xml"
                 aria-label={`Other publisher ${index + 1} feed URL`}
+                aria-invalid={!!urlError}
                 value={party.feedUrl || ''}
                 onChange={e => update(index, { ...party, feedGuid: '', feedUrl: normalizeFeedUrl(e.target.value) })}
                 style={{ flex: '1 1 220px', ...(urlError ? { borderColor: 'var(--error, #ef4444)' } : {}) }}
@@ -121,24 +123,26 @@ export function AdditionalPublishers({
                 Remove
               </button>
             </div>
-            {duplicate && (
-              <p style={note('var(--error, #ef4444)')}>
-                This publisher is already named. Give it one entry, with all its roles.
-              </p>
-            )}
-            {urlError && <p style={note('var(--error, #ef4444)')}>{urlError}</p>}
-            {state?.error && <p style={note('var(--warning-color, #f59e0b)')}>⚠ {state.error}</p>}
-            {party.feedGuid ? (
-              <p style={note('var(--success)')}>
-                ✓ {state?.title ? `Found: ${state.title}` : `GUID ${party.feedGuid}`}
-              </p>
-            ) : (
-              feedUrl && !urlError && !state?.loading && !state?.error && (
-                <p style={note('var(--text-tertiary)')}>
-                  Look up the feed to fill in its GUID. Apps need the GUID to confirm the link.
+            <LiveStatus>
+              {duplicate && (
+                <p style={note('var(--error, #ef4444)')}>
+                  ⚠ This publisher is already named. Give it one entry, with all its roles.
                 </p>
-              )
-            )}
+              )}
+              {urlError && <p style={note('var(--error, #ef4444)')}>⚠ {urlError}</p>}
+              {state?.error && <p style={note('var(--warning-color, #f59e0b)')}>⚠ {state.error}</p>}
+              {party.feedGuid ? (
+                <p style={note('var(--success)')}>
+                  ✓ {state?.title ? `Found: ${state.title}` : `GUID ${party.feedGuid}`}
+                </p>
+              ) : (
+                feedUrl && !urlError && !state?.loading && !state?.error && (
+                  <p style={note('inherit')}>
+                    Look up the feed to fill in its GUID. Apps need the GUID to confirm the link.
+                  </p>
+                )
+              )}
+            </LiveStatus>
             {(showRoles || party.rel) && (
               <div style={{ marginTop: '8px' }}>
                 <RolePicker rel={party.rel} info={FIELD_INFO.publisherRole} inBetaField onChange={rel => update(index, withRole(party, rel))} />

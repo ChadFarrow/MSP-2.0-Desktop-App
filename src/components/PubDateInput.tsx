@@ -11,13 +11,15 @@ import { toDateTimeLocalValue, fromDateTimeLocalValue } from '../utils/dateUtils
  * field held to the last good date would be reset on each digit and the year could never
  * be typed in.
  */
-export function PubDateInput({ value, onChange }: {
+export function PubDateInput({ id, value, onChange }: {
+  id?: string;
   value: string;
   onChange: (pubDate: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
+      id={id}
       type="datetime-local"
       className="form-input"
       value={draft ?? toDateTimeLocalValue(value)}

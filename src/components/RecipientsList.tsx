@@ -1,9 +1,10 @@
+import { useId } from 'react';
 import type { ValueRecipient } from '../types/feed';
 import { createSupportRecipients, isCommunitySupport } from '../types/feed';
 import { FIELD_INFO } from '../data/fieldInfo';
 import { detectAddressType } from '../utils/addressUtils';
 import { useNostr } from '../store/nostrStore';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 import { AddRecipientSelect } from './AddRecipientSelect';
 
 interface RecipientsListProps {
@@ -14,6 +15,7 @@ interface RecipientsListProps {
 }
 
 export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: RecipientsListProps) {
+  const id = useId();
   const { state: nostrState } = useNostr();
 
   // Lightning address from the logged-in user's Nostr profile (kind-0 lud16), if any.
@@ -44,12 +46,13 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
   });
 
   const renderRecipient = (recipient: ValueRecipient, originalIndex: number, isSupport = false) => (
-    <div key={originalIndex} className="repeatable-item">
+    <div key={originalIndex} className="repeatable-item" role="group" aria-label={`Recipient ${originalIndex + 1}`}>
       <div className="repeatable-item-content">
         <div className="form-grid">
           <div className="form-group">
-            <label className="form-label">Name{!isSupport && <InfoIcon text={FIELD_INFO.recipientName} />}</label>
+            <FieldLabel htmlFor={`${id}-${originalIndex}-name`} info={isSupport ? undefined : FIELD_INFO.recipientName}>Name</FieldLabel>
             <input
+              id={`${id}-${originalIndex}-name`}
               type="text"
               className="form-input"
               placeholder="Recipient name"
@@ -61,7 +64,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
           </div>
           <div className="form-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <label className="form-label" style={{ marginBottom: 0 }}>Address{!isSupport && <InfoIcon text={FIELD_INFO.recipientAddress} />}</label>
+              <FieldLabel htmlFor={`${id}-${originalIndex}-address`} info={isSupport ? undefined : FIELD_INFO.recipientAddress} style={{ marginBottom: 0 }}>Address</FieldLabel>
               {!isSupport && nostrLud16 && (
                 recipient.address.trim().toLowerCase() === nostrLud16.toLowerCase() ? (
                   <span
@@ -78,7 +81,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: 'var(--accent-color, #f59e0b)',
+                      color: 'var(--warning)',
                       fontSize: '12px',
                       cursor: 'pointer',
                       padding: 0,
@@ -92,6 +95,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
               )}
             </div>
             <input
+              id={`${id}-${originalIndex}-address`}
               type="text"
               className="form-input"
               placeholder="LN address or node pubkey"
@@ -106,8 +110,9 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Split %<InfoIcon text={FIELD_INFO.recipientSplit} /></label>
+            <FieldLabel htmlFor={`${id}-${originalIndex}-split`} info={FIELD_INFO.recipientSplit}>Split %</FieldLabel>
             <input
+              id={`${id}-${originalIndex}-split`}
               type="number"
               className="form-input"
               placeholder="0"
@@ -120,8 +125,9 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
           {!isSupport && recipient.type === 'node' && /^[0-9a-fA-F]{66}$/.test(recipient.address) && (
             <>
               <div className="form-group">
-                <label className="form-label">Custom Key<InfoIcon text={FIELD_INFO.recipientCustomKey} /></label>
+                <FieldLabel htmlFor={`${id}-${originalIndex}-customKey`} info={FIELD_INFO.recipientCustomKey}>Custom Key</FieldLabel>
                 <input
+                  id={`${id}-${originalIndex}-customKey`}
                   type="text"
                   className="form-input"
                   placeholder="696969"
@@ -130,8 +136,9 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Custom Value<InfoIcon text={FIELD_INFO.recipientCustomValue} /></label>
+                <FieldLabel htmlFor={`${id}-${originalIndex}-customValue`} info={FIELD_INFO.recipientCustomValue}>Custom Value</FieldLabel>
                 <input
+                  id={`${id}-${originalIndex}-customValue`}
                   type="text"
                   className="form-input"
                   placeholder="Optional TLV value"
@@ -146,6 +153,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
       <div className="repeatable-item-actions">
         <button
           className="btn btn-icon btn-danger"
+          aria-label={`Remove recipient ${originalIndex + 1}`}
           onClick={() => onRemove(originalIndex)}
         >
           &#10005;
@@ -162,7 +170,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
 
   return (
     <>
-      <h4 style={{ marginBottom: '12px', color: 'var(--text-secondary)' }}>Recipients</h4>
+      <h3 style={{ marginBottom: '12px', color: 'var(--text-secondary)', fontSize: '1rem' }}>Recipients</h3>
       <div className="repeatable-list">
         {userRecipients.map(({ recipient, originalIndex }) => renderRecipient(recipient, originalIndex))}
         <AddRecipientSelect onAdd={onAdd} />
@@ -213,7 +221,7 @@ export function RecipientsList({ recipients, onUpdate, onRemove, onAdd }: Recipi
                 marginBottom: '12px',
                 lineHeight: 1.4
               }}>
-                Help sustain the Podcasting 2.0 ecosystem. These splits support MSP 2.0 and Podcast Index. Click the red X to remove.
+                Help sustain the Podcasting 2.0 ecosystem. These splits support MSP 2.0 and Podcast Index. Click the X beside a split to remove it.
               </div>
               {platformRecipients.map(({ recipient, originalIndex }) => renderRecipient(recipient, originalIndex, true))}
             </div>

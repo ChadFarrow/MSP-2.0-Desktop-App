@@ -257,7 +257,7 @@ Feeds are stored as plain XML files in the app data directory (`com.podtards.msp
 ### Feed Sidebar (Desktop-only)
 `FeedSidebar.tsx` provides a collapsible sidebar for quick feed switching. Only rendered when `hasLocalStorage()` returns true (desktop check).
 
-- Toggle button in header (hidden on screens < 768px)
+- Toggle button in header. Below 768 CSS px, which only zoom reaches, the button stays and the open sidebar lies over the editor: it closes with Escape, when a feed is opened and when the focus goes on into the editor
 - Refreshes feed list on open and when `sidebarRefreshKey` increments (after saves)
 - Loading a feed from sidebar checks `isDirty` state and prompts before switching. `SET_*` also switches the feed type; never call `handleSwitchFeedType()` after it, whose stale state put an empty video or publisher feed over the one just opened
 - Active feed highlighted via `activeLocalFile(state)` (the filename slug)
@@ -430,6 +430,10 @@ gh issue view <number>     # View issue details
 ### Component Structure
 - Modal-based dialogs (`components/modals/`) using `ModalWrapper` for consistent styling, Escape key support, dialog ARIA semantics, and a Tab focus trap (focus moves into the modal on open)
 - Collapsible sections using `Section.tsx`
+- **Everything works by keyboard and has a name for a screen reader** (web's rules, ported with its accessibility PR). Name a field with `FieldLabel` (`htmlFor` + the field's `id`, help text in `info`), switch with `Toggle`, and put text that comes and goes in `LiveStatus`, always rendered with the condition inside. A button with only a sign (✕) gets an `aria-label` with the item in it. Never put an `InfoIcon` inside a `<label>`, and never a button inside something else that takes a click or a key (that was the saved feed that loaded when Enter was pressed on its delete button)
+- **No meaning by color alone**: an error starts with ⚠, a success with ✓. Text colors come from the tokens in `App.css` (4.5:1 in both themes); a field's edge is `--field-border` (3:1)
+- Shared parts keep their styles in a CSS file of their own (`Toggle.css`, `InfoIcon.css`, ...), so a sync brings them. `App.css` here is a fork: a web change to it needs a port. `Save Destination` is a `combobox` in tests, not a `button`
+- Zoom keys (Cmd/Ctrl and + or -) come from `zoomHotkeysEnabled` in `tauri.conf.json`; on macOS and Linux they also need `core:webview:allow-set-webview-zoom` in `capabilities/default.json`
 - **Editor (Album/Video)**: `Editor.tsx` is a thin composition file that imports section components:
   - `CreditsSection.tsx` - Person/role management with thumbnail previews
   - `PublisherLookupSection.tsx` - Podcast Index publisher lookup with debounce

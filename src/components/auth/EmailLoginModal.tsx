@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ModalWrapper } from '../modals/ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 import { requestMagicLink } from '../../utils/emailSession';
 
 interface EmailLoginModalProps {
@@ -75,11 +76,13 @@ export function EmailLoginModal({ onClose, claim }: EmailLoginModalProps) {
               : 'Manage your MSP-hosted feeds from any device. We’ll email you a one-time sign-in link — no password to remember.'}
           </p>
           <div style={{ marginBottom: '12px' }}>
-            <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+            <label htmlFor="email-login" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
               Email
             </label>
             <input
+              id="email-login"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && emailValid) handleSubmit(); }}
@@ -89,7 +92,7 @@ export function EmailLoginModal({ onClose, claim }: EmailLoginModalProps) {
                 width: '100%',
                 padding: '8px 12px',
                 borderRadius: '4px',
-                border: '1px solid var(--border-color)',
+                border: '1px solid var(--field-border, var(--border-color))',
                 backgroundColor: 'var(--bg-secondary)',
                 color: 'var(--text-primary)',
                 fontSize: '0.875rem'
@@ -98,11 +101,13 @@ export function EmailLoginModal({ onClose, claim }: EmailLoginModalProps) {
           </div>
         </>
       )}
-      {error && (
-        <div style={{ color: 'var(--error, #ef4444)', marginTop: '12px', fontSize: '0.875rem' }}>
-          {error}
-        </div>
-      )}
+      <LiveStatus>
+        {error && (
+          <div style={{ color: 'var(--error, #ef4444)', marginTop: '12px', fontSize: '0.875rem' }}>
+            ⚠ {error}
+          </div>
+        )}
+      </LiveStatus>
     </ModalWrapper>
   );
 }

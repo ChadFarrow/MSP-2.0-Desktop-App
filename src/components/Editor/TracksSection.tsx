@@ -10,7 +10,9 @@ import { getMediaDuration, secondsToHHMMSS, formatDuration, getAudioMimeType, me
 import { getVideoMimeType } from '../../utils/videoUtils';
 import { isNaddrString, resolveNostrVideo } from '../../utils/nostrVideoConverter';
 import { BetaTag } from '../BetaTag';
+import { FieldLabel } from '../FieldLabel';
 import { InfoIcon } from '../InfoIcon';
+import { LiveStatus } from '../LiveStatus';
 import { Section } from '../Section';
 import { Toggle } from '../Toggle';
 import { AddRecipientSelect } from '../AddRecipientSelect';
@@ -19,6 +21,7 @@ import { PubDateInput } from '../PubDateInput';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
 import { LargerImageOffer } from '../LargerImageOffer';
 import { EnclosureSizeNote } from './EnclosureSizeNote';
+import './TrackHeader.css';
 
 const WEB_URL_RE = /^https?:\/\//i;
 
@@ -128,10 +131,18 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
       )}
       <div className="track-list">
         {tracks.map((track, index) => (
-          <div key={track.id} className="repeatable-item" style={{ flexDirection: 'column' }}>
+          <div
+            key={track.id}
+            className="repeatable-item"
+            role="group"
+            aria-label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+            style={{ flexDirection: 'column' }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, cursor: 'pointer' }}
+              <button
+                type="button"
+                className="track-header"
+                aria-expanded={!collapsedTracks[track.id]}
                 onClick={() => toggleTrackCollapse(track.id)}
               >
                 <span className="track-number">{track.trackNumber}</span>
@@ -139,12 +150,13 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 {track.duration && track.duration !== '00:00:00' && (
                   <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>{track.duration}</span>
                 )}
-                <span style={{ color: 'var(--text-secondary)' }}>
+                <span style={{ color: 'var(--text-secondary)' }} aria-hidden="true">
                   {collapsedTracks[track.id] ? '▶' : '▼'}
                 </span>
-              </div>
+              </button>
               <button
                 className="btn btn-icon btn-danger"
+                aria-label={`Remove ${isVideo ? 'video' : 'track'} ${index + 1}`}
                 onClick={() => dispatch({ type: 'REMOVE_TRACK', payload: index })}
               >
                 &#10005;
@@ -153,8 +165,10 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
             {!collapsedTracks[track.id] && (
             <div className="form-grid" style={{ marginTop: '12px' }}>
               <div className="form-group">
-                <label className="form-label">{isVideo ? 'Video Title' : 'Track Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.trackTitle} /></label>
+                <FieldLabel htmlFor={`track-${index}-title`} info={FIELD_INFO.trackTitle}>{isVideo ? 'Video Title' : 'Track Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <input
+                  id={`track-${index}-title`}
+                  aria-required="true"
                   type="text"
                   className="form-input"
                   placeholder={isVideo ? "Enter video title" : "Enter track title"}
@@ -166,8 +180,11 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} /></label>
+                <FieldLabel htmlFor={`track-${index}-enclosureUrl`} info={FIELD_INFO.enclosureUrl}>{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <input
+                  id={`track-${index}-enclosureUrl`}
+                  aria-required="true"
+                  aria-describedby={`track-${index}-enclosureUrl-status`}
                   type="url"
                   className="form-input"
                   placeholder={isVideo ? "https://example.com/video.mp4" : "https://example.com/track.mp3"}
@@ -220,21 +237,23 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                     });
                   }}
                 />
-                {isVideo && resolvingNaddr[index] && (
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.85em', marginTop: '4px' }}>
-                    Resolving Nostr video...
-                  </div>
-                )}
-                {isVideo && naddrError[index] && (
-                  <div style={{ color: 'var(--error)', fontSize: '0.85em', marginTop: '4px' }}>
-                    {naddrError[index]}
-                  </div>
-                )}
-                {isVideo && !resolvingNaddr[index] && !track.enclosureUrl && (
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.8em', marginTop: '4px', opacity: 0.7 }}>
-                    Tip: Paste a Nostr naddr to auto-fill video details
-                  </div>
-                )}
+                <LiveStatus id={`track-${index}-enclosureUrl-status`}>
+                  {isVideo && resolvingNaddr[index] && (
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.85em', marginTop: '4px' }}>
+                      Resolving Nostr video...
+                    </div>
+                  )}
+                  {isVideo && naddrError[index] && (
+                    <div style={{ color: 'var(--error)', fontSize: '0.85em', marginTop: '4px' }}>
+                      ⚠ {naddrError[index]}
+                    </div>
+                  )}
+                  {isVideo && !resolvingNaddr[index] && !track.enclosureUrl && (
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.8em', marginTop: '4px', opacity: 0.7 }}>
+                      Tip: Paste a Nostr naddr to auto-fill video details
+                    </div>
+                  )}
+                </LiveStatus>
                 <EnclosureSizeNote
                   track={track}
                   label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
@@ -245,6 +264,7 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                     <video
                       src={track.enclosureUrl}
                       controls
+                      aria-label={`Play ${isVideo ? 'video' : 'track'} ${index + 1}: ${track.title || 'untitled'}`}
                       style={{ width: '100%', marginTop: '8px', maxHeight: '300px' }}
                       onError={e => (e.target as HTMLVideoElement).style.display = 'none'}
                     />
@@ -252,6 +272,7 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                     <audio
                       src={track.enclosureUrl}
                       controls
+                      aria-label={`Play ${isVideo ? 'video' : 'track'} ${index + 1}: ${track.title || 'untitled'}`}
                       style={{ width: '100%', marginTop: '8px' }}
                       onError={e => (e.target as HTMLAudioElement).style.display = 'none'}
                     />
@@ -259,8 +280,10 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 )}
               </div>
               <div className="form-group">
-                <label className="form-label">Duration (HH:MM:SS) <span className="required">*</span><InfoIcon text={FIELD_INFO.trackDuration} /></label>
+                <FieldLabel htmlFor={`track-${index}-duration`} info={FIELD_INFO.trackDuration}>Duration (HH:MM:SS) <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <input
+                  id={`track-${index}-duration`}
+                  aria-required="true"
                   type="text"
                   className="form-input"
                   placeholder="00:00:00"
@@ -284,15 +307,17 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Pub Date<InfoIcon text={isVideo ? FIELD_INFO.videoPubDate : FIELD_INFO.trackPubDate} /></label>
+                <FieldLabel htmlFor={`track-${index}-pubDate`} info={isVideo ? FIELD_INFO.videoPubDate : FIELD_INFO.trackPubDate}>Pub Date</FieldLabel>
                 <PubDateInput
+                  id={`track-${index}-pubDate`}
                   value={track.pubDate}
                   onChange={pubDate => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { pubDate } } })}
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode} /></label>
+                <FieldLabel htmlFor={`track-${index}-episode`} info={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode}>{isVideo ? 'Video #' : 'Track #'} (Episode)</FieldLabel>
                 <input
+                  id={`track-${index}-episode`}
                   type="number"
                   className="form-input"
                   placeholder={String(track.trackNumber)}
@@ -309,8 +334,9 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 <div className="track-preview-container" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
                   {/* Left column: Description */}
                   <div className="track-description" style={{ flex: 1, minWidth: 0 }}>
-                    <label className="form-label">Description<InfoIcon text={FIELD_INFO.trackDescription} /></label>
+                    <FieldLabel htmlFor={`track-${index}-description`} info={FIELD_INFO.trackDescription}>Description</FieldLabel>
                     <textarea
+                      id={`track-${index}-description`}
                       className="form-textarea"
                       placeholder="Track description or notes"
                       value={track.description || ''}
@@ -344,7 +370,7 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                       {track.trackArtUrl ? (
                         <img
                           src={track.trackArtUrl}
-                          alt={track.title || 'Track art thumbnail'}
+                          alt={`${isVideo ? 'Thumbnail' : 'Art'} of ${track.title || (isVideo ? 'this video' : 'this track')}`}
                           style={{ width: '100%', display: 'block' }}
                           onError={(e) => {
                             (e.target as HTMLImageElement).style.display = 'none';
@@ -366,8 +392,9 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 </div>
               </div>
               <div className="form-group">
-                <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} /></label>
+                <FieldLabel htmlFor={`track-${index}-artUrl`} info={FIELD_INFO.trackArtUrl}>{isVideo ? 'Thumbnail URL' : 'Track Art URL'}</FieldLabel>
                 <input
+                  id={`track-${index}-artUrl`}
                   type="url"
                   className="form-input"
                   placeholder={isVideo ? "Override cover art for this video" : "Override album art for this track"}
@@ -389,9 +416,10 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                 onChange={images => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { podcastImages: images } } })}
               />
               <div className="form-group">
-                <label className="form-label">Lyrics URL<InfoIcon text={FIELD_INFO.transcriptUrl} /></label>
+                <FieldLabel htmlFor={`track-${index}-transcriptUrl`} info={FIELD_INFO.transcriptUrl}>Lyrics URL</FieldLabel>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <input
+                    id={`track-${index}-transcriptUrl`}
                     type="url"
                     className="form-input"
                     style={{ flex: '1 1 240px', minWidth: 0 }}
@@ -487,15 +515,16 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
             {/* Track-specific Value Block */}
             {track.overrideValue && !collapsedTracks[track.id] && (
               <div style={{ marginTop: '12px', padding: '12px', background: 'var(--bg-primary)', borderRadius: '8px' }}>
-                <h5 style={{ marginBottom: '12px', color: 'var(--text-secondary)' }}>Track Value Recipients</h5>
+                <h3 style={{ marginBottom: '12px', color: 'var(--text-secondary)', fontSize: '0.83em' }}>Track Value Recipients</h3>
                 <div className="repeatable-list">
                   {(track.value?.recipients || []).map((recipient, rIndex) => (
-                    <div key={rIndex} className="repeatable-item">
+                    <div key={rIndex} className="repeatable-item" role="group" aria-label={`Recipient ${rIndex + 1}`}>
                       <div className="repeatable-item-content">
                         <div className="form-grid">
                           <div className="form-group">
-                            <label className="form-label">Name<InfoIcon text={FIELD_INFO.recipientName} /></label>
+                            <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-name`} info={FIELD_INFO.recipientName}>Name</FieldLabel>
                             <input
+                              id={`track-${index}-recipient-${rIndex}-name`}
                               type="text"
                               className="form-input"
                               placeholder="Recipient name"
@@ -511,8 +540,9 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                             />
                           </div>
                           <div className="form-group">
-                            <label className="form-label">Address<InfoIcon text={FIELD_INFO.recipientAddress} /></label>
+                            <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-address`} info={FIELD_INFO.recipientAddress}>Address</FieldLabel>
                             <input
+                              id={`track-${index}-recipient-${rIndex}-address`}
                               type="text"
                               className="form-input"
                               placeholder="Node pubkey or LN address"
@@ -530,8 +560,9 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                             />
                           </div>
                           <div className="form-group">
-                            <label className="form-label">Split %<InfoIcon text={FIELD_INFO.recipientSplit} /></label>
+                            <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-split`} info={FIELD_INFO.recipientSplit}>Split %</FieldLabel>
                             <input
+                              id={`track-${index}-recipient-${rIndex}-split`}
                               type="number"
                               className="form-input"
                               placeholder="50"
@@ -553,6 +584,7 @@ export function TracksSection({ tracks, isVideo, dispatch }: TracksSectionProps)
                       <div className="repeatable-item-actions">
                         <button
                           className="btn btn-icon btn-danger"
+                          aria-label={`Remove recipient ${rIndex + 1}`}
                           onClick={() => {
                             const newRecipients = [...(track.value?.recipients || [])];
                             newRecipients.splice(rIndex, 1);
