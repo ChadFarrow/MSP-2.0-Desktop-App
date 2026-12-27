@@ -1007,7 +1007,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               {legacyHostedInfo && !hostedInfo && (
                 <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'rgba(59, 130, 246, 0.1)', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                   <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    <strong style={{ color: 'var(--link-color, #3b82f6)' }}>Feed Migration</strong>
+                    <strong style={{ color: 'var(--link-color)' }}>Feed Migration</strong>
                   </p>
                   <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Old URL: <code style={{ fontSize: '0.65rem' }}>{buildHostedUrl(legacyHostedInfo.feedId)}</code>
@@ -1183,7 +1183,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           href={podcastIndexPageUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          style={{ fontSize: '0.875rem', color: 'var(--link-color, #3b82f6)', wordBreak: 'break-all' }}
+                          style={{ fontSize: '0.875rem', color: 'var(--link-color)', wordBreak: 'break-all' }}
                         >
                           {podcastIndexPageUrl}
                         </a>
@@ -1195,7 +1195,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             href={`https://podcastindex.org/search?q=${encodeURIComponent(hostedUrl || '')}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: 'var(--link-color, #3b82f6)' }}
+                            style={{ color: 'var(--link-color)' }}
                           >
                             Check status or add manually →
                           </a>
@@ -1441,7 +1441,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     href={podcastIndexPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ fontSize: '0.875rem', color: 'var(--link-color, #3b82f6)', wordBreak: 'break-all' }}
+                    style={{ fontSize: '0.875rem', color: 'var(--link-color)', wordBreak: 'break-all' }}
                   >
                     {podcastIndexPageUrl}
                   </a>
@@ -1451,7 +1451,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 href="https://podcastindex.org/add"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ fontSize: '0.75rem', color: 'var(--link-color, #3b82f6)' }}
+                style={{ fontSize: '0.75rem', color: 'var(--link-color)' }}
               >
                 Add feed manually on podcastindex.org →
               </a>

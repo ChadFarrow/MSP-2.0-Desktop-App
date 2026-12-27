@@ -129,13 +129,15 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       updatingCatalog: 'pending'
     });
 
+    // The step that was reached: `progress` in this closure is the one before the press.
+    let currentStep: PublishProgress['step'] | undefined;
     const result = await publishPublisherFeed(publisherFeed, {
       hostCatalogFeeds: false,
       updateCatalogFeeds: updateCatalogFeeds && publisherFeed.remoteItems.length > 0,
       linkNostr: isLoggedIn,
       nostrPubkey: nostrState.user?.pubkey,
       addParty: showBeta,
-      onProgress: setProgress
+      onProgress: next => { currentStep = next.step; setProgress(next); }
     });
 
     setPublishResult(result);
@@ -160,7 +162,6 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       }
     } else {
       // Set error state on the current step
-      const currentStep = progress?.step;
       setStepStates(prev => ({
         ...prev,
         ...(currentStep === 'hosting' && { hosting: 'error' }),
@@ -426,7 +427,13 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
       {/* Error Display. The steps above show the progress to the eye; here it is spoken. */}
       <LiveStatus>
         {isPublishing && <span className="spoken-only">{progress?.message || 'Publishing...'}</span>}
-        {!isPublishing && publishResult?.success && <span className="spoken-only">The publisher feed is published.</span>}
+        {!isPublishing && publishResult?.success && (
+          <span className="spoken-only">
+            The publisher feed is published.
+            {publishResult.piStatus === 'failed' && ' Podcast Index could not be notified.'}
+            {!!publishResult.catalogUpdateResults?.length && ` Publisher references: ${getCatalogUpdateSummary()}.`}
+          </span>
+        )}
         {publishResult && !publishResult.success && (
           <div style={{
             marginBottom: '16px',
@@ -538,7 +545,7 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   href={publishResult.piPageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ fontSize: '14px', color: 'var(--link-color, #3b82f6)', wordBreak: 'break-all' }}
+                  style={{ fontSize: '14px', color: 'var(--link-color)', wordBreak: 'break-all' }}
                 >
                   {publishResult.piPageUrl}
                 </a>
@@ -592,10 +599,10 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '12px',
-                  backgroundColor: catalogResultTone(result.status) === 'ok' ? 'var(--success-color)' :
+                  backgroundColor: catalogResultTone(result.status) === 'ok' ? 'var(--button-success-bg)' :
                     catalogResultTone(result.status) === 'neutral' ? 'var(--text-secondary)' :
-                      'var(--danger-color)',
-                  color: 'white'
+                      'var(--button-danger-bg)',
+                  color: catalogResultTone(result.status) === 'neutral' ? 'var(--bg-primary)' : 'white'
                 }}>
                   {result.status === 'updated' ? '✓' :
                     result.status === 'downloaded' ? '↓' :

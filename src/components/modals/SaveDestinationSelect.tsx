@@ -125,8 +125,10 @@ export function SaveDestinationSelect<T extends string>({ options, value, onChan
         moveTo(last);
         break;
       case 'Tab':
-        // Takes the marked option, as a native select does, and goes on.
-        if (isOpen && active >= 0) choose(options[active]);
+        // Takes the marked option, as a native select does, and goes on. The one
+        // that is chosen already is no change.
+        if (isOpen && active >= 0 && active !== selectedIndex) choose(options[active]);
+        else if (isOpen) close();
         return;
       case 'Escape':
         if (!isOpen) return;

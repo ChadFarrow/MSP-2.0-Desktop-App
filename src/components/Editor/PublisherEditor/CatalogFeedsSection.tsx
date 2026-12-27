@@ -252,6 +252,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     dispatch({ type: 'ADD_REMOTE_ITEM', payload: newItem });
     void linkBack.checkItems([newItem]);
     setSearchResults(prev => prev.filter(r => r.id !== result.id));
+    // An empty list now means "all added", not "nothing found".
+    setHasSearched(false);
   };
 
   const handleSubmitToPI = async () => {
@@ -397,7 +399,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               </span>
               <button
                 className="btn btn-icon"
-                onClick={() => { setSearchResults([]); setSearchQuery(''); }}
+                onClick={() => { setSearchResults([]); setSearchQuery(''); setHasSearched(false); }}
                 style={{ padding: '4px 8px', fontSize: '12px' }}
               >
                 Close
@@ -584,7 +586,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                           padding: '2px 8px',
                           borderRadius: '4px',
                           backgroundColor: feed.medium === 'video' ? 'rgba(139, 92, 246, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                          color: feed.medium === 'video' ? 'var(--accent-secondary)' : 'var(--link-color, #60a5fa)'
+                          color: feed.medium === 'video' ? 'var(--accent-secondary)' : 'var(--link-color)'
                         }}>
                           {feed.medium || 'music'}
                         </span>
