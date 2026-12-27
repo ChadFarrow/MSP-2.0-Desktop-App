@@ -19,7 +19,7 @@ const OTHER = { id: 8, title: 'Other album', podcastGuid: 'o', url: 'https://exa
 const FOUND = { id: 7, title: 'Found album', podcastGuid: 'g', url: 'https://example.com/a.xml', image: '' };
 
 async function search(feeds: unknown[]) {
-  vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify({ feeds })));
+  vi.mocked(apiFetch).mockImplementation(async () => new Response(JSON.stringify({ feeds })));
   const linkBack: LinkBackState = { statusFor: () => undefined, checkItems: vi.fn(), checkAll: vi.fn(), markLinked: vi.fn(), checkingAll: false };
   const section = (feed: PublisherFeed) => (
     <ExperimentalProvider>
@@ -68,6 +68,17 @@ describe('CatalogFeedsSection search result', () => {
     fireEvent.click(first);
     expect(second).toHaveFocus();
     expect(second.parentElement).toHaveTextContent('Other album');
+  });
+
+  it('searches once when Enter is held', async () => {
+    await search([FOUND]);
+    await screen.findByRole('button', { name: 'Add Found album' });
+    const field = screen.getByLabelText('Search Podcast Index');
+    fireEvent.keyDown(field, { key: 'Enter', repeat: true });
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    await screen.findByRole('button', { name: 'Add Found album' });
   });
 
   it('stays silent when the results are closed', async () => {

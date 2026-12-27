@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, mockViewport } from './test/utils';
+import { render, screen, fireEvent, waitFor, within, mockViewport, act } from './test/utils';
 import App from './App';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml } from './utils/xmlGenerator';
 import { generateTestAlbum } from './utils/testData';
@@ -258,12 +258,22 @@ describe('the sidebar when zoomed in', () => {
     expect(isOpen()).toBe(false);
   });
 
+  it('closes when the focus goes on into the editor, and leaves the focus there', async () => {
+    mockViewport(600);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+    act(() => titleField().focus());
+    expect(isOpen()).toBe(false);
+    expect(titleField()).toHaveFocus();
+  });
+
   it('stays open at full width', async () => {
     folder.set('first', albumXml('First', '11111111-1111-4111-8111-111111111111'));
     render(<App />);
     await openFromSidebar('First');
     await waitFor(() => expect(titleField().value).toBe('First'));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Close sidebar' }), { key: 'Escape' });
+    act(() => titleField().focus());
     expect(isOpen()).toBe(true);
   });
 });

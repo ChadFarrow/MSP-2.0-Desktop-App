@@ -257,7 +257,7 @@ Feeds are stored as plain XML files in the app data directory (`com.podtards.msp
 ### Feed Sidebar (Desktop-only)
 `FeedSidebar.tsx` provides a collapsible sidebar for quick feed switching. Only rendered when `hasLocalStorage()` returns true (desktop check).
 
-- Toggle button in header. Below 768 CSS px, which only zoom reaches, the button stays and the open sidebar lies over the editor: it closes with Escape and when a feed is opened
+- Toggle button in header. Below 768 CSS px, which only zoom reaches, the button stays and the open sidebar lies over the editor: it closes with Escape, when a feed is opened and when the focus goes on into the editor
 - Refreshes feed list on open and when `sidebarRefreshKey` increments (after saves)
 - Loading a feed from sidebar checks `isDirty` state and prompts before switching. `SET_*` also switches the feed type; never call `handleSwitchFeedType()` after it, whose stale state put an empty video or publisher feed over the one just opened
 - Active feed highlighted via `activeLocalFile(state)` (the filename slug)

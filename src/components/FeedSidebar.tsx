@@ -115,6 +115,7 @@ export function FeedSidebar({ isOpen, onLoadFeed, onEscape, onDeleteFeed, curren
                   type="button"
                   className={`feed-sidebar-delete${confirming ? ' confirm' : ''}`}
                   aria-label={confirming ? `Confirm? Delete ${title}` : `Delete ${title}`}
+                  aria-describedby={`feed-meta-${feed.id}`}
                   onClick={() => handleDelete(feed)}
                   // A held Enter presses a button again and again: it must not confirm by itself.
                   // Only Enter: a held Tab must go on.

@@ -1756,29 +1756,6 @@ body {
     left: 0;
     max-width: 100%;
   }
-
-  /* Info icon - larger touch target */
-  .info-icon-wrapper {
-    padding: 12px;
-    margin: -12px;
-    margin-left: -8px;
-  }
-
-  /* Tooltip adjustments */
-  .info-tooltip {
-    position: fixed;
-    left: 16px;
-    right: 16px;
-    top: auto;
-    bottom: 16px;
-    width: auto;
-    border: 1px solid var(--accent-primary);
-  }
-
-  .info-tooltip::before,
-  .info-tooltip::after {
-    display: none;
-  }
 }
 
 /* Small phones */
@@ -1982,6 +1959,47 @@ body {
     font-size: 0.7rem;
     color: var(--text-muted);
     font-style: italic;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Info icon - larger touch target */
+  .info-icon-wrapper {
+    padding: 12px;
+    margin: -12px;
+    margin-left: -8px;
+  }
+
+  /* Anchor tooltip to the viewport so it never clips off-screen on narrow
+     devices, regardless of which side the InfoIcon chose. Pushed above the
+     .bottom-toolbar (~90px tall with the iOS home-indicator inset). */
+  .info-tooltip,
+  .info-tooltip-left {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    border: 1px solid var(--accent-primary);
+  }
+
+  .info-tooltip::before,
+  .info-tooltip::after,
+  .info-tooltip-left::before,
+  .info-tooltip-left::after {
+    display: none;
+  }
+}
+
+/* Zoomed in far, the window is low too: a long text needs the place of the toolbar. */
+@media (max-width: 768px) and (max-height: 400px) {
+  .info-tooltip,
+  .info-tooltip-left {
+    bottom: 8px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
   }
 }
 

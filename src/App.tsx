@@ -73,8 +73,9 @@ function AppContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   // Zoomed in, the sidebar lies over the editor (App.css): it goes away when it is done.
+  const sidebarCoversEditor = () => window.matchMedia('(max-width: 768px)').matches;
   const closeSidebarOverEditor = () => {
-    if (!window.matchMedia('(max-width: 768px)').matches) return;
+    if (!sidebarCoversEditor()) return;
     setSidebarOpen(false);
     sidebarToggleRef.current?.focus();
   };
@@ -451,7 +452,8 @@ function AppContent() {
               refreshKey={sidebarRefreshKey}
             />
           )}
-          <div className="app-content">
+          {/* Zoomed in, the open sidebar would cover what gets the focus here. */}
+          <div className="app-content" onFocus={() => { if (sidebarOpen && sidebarCoversEditor()) setSidebarOpen(false); }}>
             {state.feedType === 'publisher' ? <PublisherEditor /> : <Editor key={`${state.feedType}-${state.album?.podcastGuid}-${state.videoFeed?.podcastGuid}`} />}
           </div>
         </div>
