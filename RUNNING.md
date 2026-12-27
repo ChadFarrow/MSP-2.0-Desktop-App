@@ -7,7 +7,7 @@ This file tells you what runs automatically in this repo, what each job needs, a
 | Workflow file | Starts when | What it does |
 |---|---|---|
 | `sync-upstream.yml` | A `web-repo-updated` event from `MSP-2.0`. Also every day at 06:00 UTC. Also by hand. | Merges `MSP-2.0` `master` into this repo. If there is a conflict, it keeps the desktop version. It opens a PR on the `sync-upstream` branch and turns on auto-merge. |
-| `release.yml` | A push to `master` or a `v*` tag. Also by hand. | Builds the Tauri app for macOS (Apple Silicon and Intel), Linux and Windows. It publishes a GitHub Release and uploads `latest.json` for auto-updates. |
+| `release.yml` | A push to `master` or a `v*` tag. Also by hand. | Builds the Tauri app for macOS (Apple Silicon and Intel), Linux and Windows. It fills a draft release, and publishes it with `latest.json` for auto-updates only when all four builds are there. When a build failed, use "Re-run failed jobs" on the run. |
 | `test.yml` | Push and PR | Tests only. |
 
 ## How the jobs connect

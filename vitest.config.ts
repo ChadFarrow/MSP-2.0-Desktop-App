@@ -58,7 +58,8 @@ export default defineConfig({
           environment: 'node',
           globals: true,
           setupFiles: ['./src/test/setup.node.ts'],
-          include: NODE_SRC_TESTS,
+          // The release scripts have their test beside them.
+          include: [...NODE_SRC_TESTS, '.github/release/*.test.ts'],
         },
       },
     ],
