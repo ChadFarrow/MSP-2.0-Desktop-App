@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from './test/utils';
+import { render, screen, fireEvent, waitFor, within, mockViewport } from './test/utils';
 import App from './App';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml } from './utils/xmlGenerator';
 import { generateTestAlbum } from './utils/testData';
@@ -232,4 +232,38 @@ it('a save that fails says so', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await saveTo(/Computer/, /Could not save to your computer: No space left on device \(os error 28\)/);
   expect(screen.queryByText('Saved to computer')).not.toBeInTheDocument();
+});
+
+// Zoom makes the page narrower than the window can be. The sidebar lies over the editor there.
+describe('the sidebar when zoomed in', () => {
+  const wide = window.matchMedia;
+  afterEach(() => { window.matchMedia = wide; });
+  const isOpen = () => screen.queryByRole('button', { name: 'Close sidebar' }) !== null;
+
+  it('closes with Escape and when a feed is opened, and gives the focus to its button', async () => {
+    mockViewport(600);
+    folder.set('first', albumXml('First', '11111111-1111-4111-8111-111111111111'));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close sidebar' }), { key: 'Escape' });
+    expect(isOpen()).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
+    fireEvent.keyDown(await screen.findByRole('button', { name: 'First' }), { key: 'Escape' });
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
+
+    await openFromSidebar('First');
+    await waitFor(() => expect(titleField().value).toBe('First'));
+    expect(isOpen()).toBe(false);
+  });
+
+  it('stays open at full width', async () => {
+    folder.set('first', albumXml('First', '11111111-1111-4111-8111-111111111111'));
+    render(<App />);
+    await openFromSidebar('First');
+    await waitFor(() => expect(titleField().value).toBe('First'));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Close sidebar' }), { key: 'Escape' });
+    expect(isOpen()).toBe(true);
+  });
 });

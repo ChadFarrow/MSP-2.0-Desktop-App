@@ -60,7 +60,10 @@ describe('CatalogFeedsSection search result', () => {
 
   it('gives the focus to the next result after an Add by key', async () => {
     await search([FOUND, OTHER]);
-    const [first, second] = await screen.findAllByRole('button', { name: 'Add' });
+    const [first, second] = await screen.findAllByRole('button', { name: /^Add (Found|Other) album$/ });
+    // A held Enter must not go on to the next feed.
+    expect(fireEvent.keyDown(first, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(second, { key: 'Enter', repeat: true })).toBe(false);
     fireEvent.click(first);
     expect(second).toHaveFocus();
     expect(second.parentElement).toHaveTextContent('Other album');

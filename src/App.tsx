@@ -272,6 +272,7 @@ function AppContent() {
                 ref={sidebarToggleRef}
                 className={`sidebar-toggle${sidebarOpen ? ' active' : ''}`}
                 onClick={() => setSidebarOpen(!sidebarOpen)}
+                onKeyDown={e => { if (e.key === 'Escape') closeSidebarOverEditor(); }}
                 aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
                 title="Toggle feed sidebar"
               >

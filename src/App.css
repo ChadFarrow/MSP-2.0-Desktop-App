@@ -2362,7 +2362,7 @@ body {
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.85; } /* text: it keeps 4.5:1 */
 }
 
 .connect-qr-actions {

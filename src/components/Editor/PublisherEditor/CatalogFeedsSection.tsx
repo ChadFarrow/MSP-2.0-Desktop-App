@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import './CatalogFeedsSection.css';
 import type { PublisherFeed } from '../../../types/feed';
 import { createEmptyRemoteItem } from '../../../types/feed';
@@ -199,10 +199,13 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     if (e.detail === 0) target?.focus();
   };
   const focusNextRow = (e: MouseEvent, fallback: HTMLElement | null) => {
-    const row = e.currentTarget.parentElement;
-    const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('button:not(:disabled)');
-    focusAfterKey(e, next ?? fallback);
+    const list = e.currentTarget.parentElement?.parentElement;
+    const buttons = [...(list?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
+    const at = buttons.indexOf(e.currentTarget as HTMLElement);
+    focusAfterKey(e, buttons[at + 1] ?? buttons[at - 1] ?? fallback);
   };
+  // A held Enter presses again and again, and the focus is on the next Add by then.
+  const oncePerPress = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
   // Add feed from My MSP Feeds
   const handleAddFromMyFeeds = (feed: MspFeed, e: MouseEvent) => {
@@ -468,6 +471,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                 </div>
                 <button
                   className="btn btn-primary"
+                  aria-label={platform ? undefined : `Add ${result.title}`}
+                  onKeyDown={oncePerPress}
                   onClick={e => handleAddFromSearch(result, e)}
                   disabled={!!platform}
                   style={{ padding: '6px 16px', flexShrink: 0 }}
@@ -620,6 +625,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                         </span>
                         <button
                           className="btn btn-primary"
+                          aria-label={alreadyInCatalog ? undefined : `Add ${feed.title || 'Untitled Feed'}`}
+                          onKeyDown={oncePerPress}
                           onClick={e => handleAddFromMyFeeds(feed, e)}
                           disabled={alreadyInCatalog}
                           style={{ padding: '6px 16px' }}

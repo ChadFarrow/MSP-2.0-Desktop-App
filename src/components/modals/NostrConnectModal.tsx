@@ -514,9 +514,7 @@ export function NostrConnectModal({ onClose, excludePubkey }: NostrConnectModalP
                     <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                   </div>
 
-                  <p className="connect-waiting" aria-hidden="true">
-                    Waiting for connection...
-                  </p>
+                  {!error && <p className="connect-waiting" aria-hidden="true">Waiting for connection...</p>}
 
                   <div className="connect-qr-actions">
                     <button className="btn btn-secondary" onClick={handleCopyUri}>

@@ -1104,12 +1104,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   <label htmlFor="save-your-feed-url" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     Your Feed URL
                     {isNostrLinked && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(139, 92, 246, 0.2)', color: 'var(--accent-secondary)', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'var(--accent-bg-subtle)', color: 'var(--accent-secondary)', borderRadius: '4px' }}>
                         Linked to Nostr
                       </span>
                     )}
                     {hostedInfo?.isDraft && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(245, 158, 11, 0.2)', color: 'var(--warning)', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'var(--warning-bg)', color: 'var(--warning)', borderRadius: '4px' }}>
                         DRAFT
                       </span>
                     )}
