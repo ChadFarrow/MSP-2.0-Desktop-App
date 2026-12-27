@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
 import { Section } from '../../Section';
+import { FieldNameContext } from '../../fieldName';
 import { InfoIcon } from '../../InfoIcon';
 import { useNostr } from '../../../store/nostrStore';
 import { useFeed } from '../../../store/feedStore';
@@ -309,9 +310,11 @@ export function PublishSection({ publisherFeed, linkBack }: PublishSectionProps)
                   onChange={(e) => setUpdateCatalogFeeds(e.target.checked)}
                   style={{ width: '16px', height: '16px' }}
                 />
-                <span>Add publisher references to catalog feeds</span>
+                <span id="publisher-references-label">Add publisher references to catalog feeds</span>
               </label>
-              <InfoIcon text="Adds a <podcast:publisher> tag to each catalog feed, linking them back to this publisher feed. MSP-hosted feeds you own are updated automatically. Other feeds are skipped: get their new version from Download Catalog and upload it to their host." />
+              <FieldNameContext.Provider value="publisher-references-label">
+                <InfoIcon text="Adds a <podcast:publisher> tag to each catalog feed, linking them back to this publisher feed. MSP-hosted feeds you own are updated automatically. Other feeds are skipped: get their new version from Download Catalog and upload it to their host." />
+              </FieldNameContext.Provider>
             </div>
           )}
 
