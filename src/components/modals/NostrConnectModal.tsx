@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useNostr } from '../../store/nostrStore';
 import { hasNip07Extension } from '../../utils/nostrSigner';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
 
 interface NostrConnectModalProps {
   onClose: () => void;
@@ -132,12 +133,14 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
       <div className="modal-tabs">
         <button
           className={`modal-tab ${tab === 'extension' ? 'active' : ''}`}
+          aria-pressed={tab === 'extension'}
           onClick={() => { setTab('extension'); setError(null); setConnectUri(null); }}
         >
           Browser Extension
         </button>
         <button
           className={`modal-tab ${tab === 'remote' ? 'active' : ''}`}
+          aria-pressed={tab === 'remote'}
           onClick={() => { setTab('remote'); setError(null); setConnectUri(null); }}
         >
           Remote Signer
@@ -173,7 +176,7 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
                 </p>
 
                 <div className="connect-option">
-                  <h4>Option 1: Scan QR Code</h4>
+                  <h3>Option 1: Scan QR Code</h3>
                   <p>Generate a connection QR code to scan with your signer app.</p>
                   <p>
                     Signer app on this same iPhone? Use Option 2 instead — iOS pauses this page
@@ -193,11 +196,12 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
                 </div>
 
                 <div className="connect-option">
-                  <h4>Option 2: Paste Bunker URI</h4>
+                  <h3>Option 2: Paste Bunker URI</h3>
                   <p>Paste a bunker:// URI from your signer app.</p>
                   <input
                     type="text"
                     className="form-input"
+                    aria-label="Bunker URI"
                     placeholder="bunker://..."
                     value={bunkerUri}
                     onChange={e => setBunkerUri(e.target.value)}
@@ -220,12 +224,10 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
                 </p>
 
                 <div className="qr-code-wrapper">
-                  <canvas ref={canvasRef} />
+                  <canvas ref={canvasRef} role="img" aria-label="QR code with the connection URI" />
                 </div>
 
-                <p className="connect-waiting">
-                  Waiting for connection...
-                </p>
+                {!error && <p className="connect-waiting" aria-hidden="true">Waiting for connection...</p>}
 
                 <div className="connect-qr-actions">
                   <button className="btn btn-secondary" onClick={handleCopyUri}>
@@ -245,11 +247,15 @@ export function NostrConnectModal({ onClose }: NostrConnectModalProps) {
           </div>
         )}
 
-        {error && (
-          <div className="connect-error">
-            {error}
-          </div>
-        )}
+        {/* Always here, so that the text is spoken when it comes; the line below the QR code shows it. */}
+        <LiveStatus>{connectUri && !error && <span className="spoken-only">Waiting for connection...</span>}</LiveStatus>
+        <LiveStatus>
+          {error && (
+            <div className="connect-error">
+              ⚠ {error}
+            </div>
+          )}
+        </LiveStatus>
     </ModalWrapper>
   );
 }

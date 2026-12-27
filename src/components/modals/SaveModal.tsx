@@ -1,5 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect, useCallback } from 'react';
 import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
 import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
@@ -42,21 +41,18 @@ import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../utils/v
 import { getSaveBlockers, formatSaveBlockers, type SaveTarget } from '../../utils/feedChecks';
 import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
+import { LiveStatus } from '../LiveStatus';
+import { HelpButton } from './HelpButton';
+import { SaveDestinationSelect, type SaveDestinationOption } from './SaveDestinationSelect';
+import '../FileDrop.css';
 
 const DEFAULT_BLOSSOM_SERVER = 'https://blossom.primal.net/';
 
 type SaveMode = 'local' | 'download' | 'clipboard' | 'nostr' | 'nostrMusic' | 'blossom' | 'nsite' | 'hosted' | 'podcastIndex';
 
-interface SaveDestination {
-  value: SaveMode;
-  label: string;
-  blurb: string;
-  experimental?: boolean;
-}
-
 // Single source of truth for the destination dropdown. `blurb` is the short
 // inline description; the richer wording lives in the ℹ️ help popup below.
-const SAVE_DESTINATIONS: SaveDestination[] = [
+const SAVE_DESTINATIONS: SaveDestinationOption<SaveMode>[] = [
   { value: 'local', label: 'Local Storage', blurb: 'Save in this browser only' },
   { value: 'download', label: 'Download XML', blurb: 'Download the RSS feed as an XML file' },
   { value: 'clipboard', label: 'Copy to Clipboard', blurb: 'Copy the RSS XML to your clipboard' },
@@ -94,10 +90,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   const { state: nostrState } = useNostr();
   const { showExperimental } = useExperimental();
   const [mode, setMode] = useState<SaveMode>('local');
-  const [destOpen, setDestOpen] = useState(false);
-  const [destMenuPos, setDestMenuPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
-  const destRef = useRef<HTMLDivElement>(null);
-  const destMenuRef = useRef<HTMLUListElement>(null);
   const isPublisherMode = feedType === 'publisher';
   const isVideoMode = feedType === 'video';
 
@@ -121,7 +113,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   };
 
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [blossomServer, setBlossomServer] = useState(DEFAULT_BLOSSOM_SERVER);
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
@@ -297,55 +289,6 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (!hostedInfo || hostedInfo.podcastIndexId) return;
     void lookUpPodcastIndex();
   }, [feedHidden, mode, published, piLookupId, hostedInfo, lookUpPodcastIndex]);
-
-  // Close the destination dropdown when clicking outside it. The menu is
-  // portaled to <body> (to escape the modal's overflow clipping), so the
-  // outside check has to ignore the portaled menu too.
-  useEffect(() => {
-    if (!destOpen) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (destRef.current?.contains(target) || destMenuRef.current?.contains(target)) return;
-      setDestOpen(false);
-    };
-    // The fixed-positioned menu detaches from the trigger when the page/modal
-    // scrolls, so close it — but ignore the menu's OWN internal scroll (capture
-    // phase sees it), otherwise scrolling the option list would close the menu.
-    const handleScroll = (e: Event) => {
-      if (destMenuRef.current && e.target instanceof Node && destMenuRef.current.contains(e.target)) return;
-      setDestOpen(false);
-    };
-    const handleResize = () => setDestOpen(false);
-    document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('scroll', handleScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('scroll', handleScroll, true);
-    };
-  }, [destOpen]);
-
-  // Measure the trigger so the portaled menu sits beside it, sized to the
-  // available viewport space (flipping above when there's more room there).
-  const openDestMenu = () => {
-    if (destRef.current) {
-      const r = destRef.current.getBoundingClientRect();
-      const margin = 8;
-      const spaceBelow = window.innerHeight - r.bottom - margin;
-      const spaceAbove = r.top - margin;
-      const placeAbove = spaceBelow < 240 && spaceAbove > spaceBelow;
-      // Keep the menu compact (it scrolls internally) but never taller than the
-      // space available on the chosen side.
-      const CAP = 340;
-      setDestMenuPos(
-        placeAbove
-          ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(spaceAbove, CAP) }
-          : { left: r.left, width: r.width, top: r.bottom + 4, maxHeight: Math.min(spaceBelow, CAP) }
-      );
-    }
-    setDestOpen(true);
-  };
 
   // Auto-fill the Podcast Index submission URL from whichever hosted URL we have
   useEffect(() => {
@@ -548,7 +491,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // (creating/claiming/updating an account-owned feed), so pre-flight those too.
     const hostedWillSignNostr = mode === 'hosted' && isLoggedIn && !!nostrState.user?.pubkey;
     if ((nostrSignModes as readonly string[]).includes(mode) || hostedWillSignNostr) {
-      setMessage({ type: 'success', text: 'Connecting to signer — if using a remote signer (Primal, Amber), open the app and approve now.' });
+      setMessage({ type: 'info', text: 'Connecting to signer — if using a remote signer (Primal, Amber), open the app and approve now.' });
       const health = await checkSignerConnection();
       setMessage(null);
       if (!health.connected) {
@@ -1054,8 +997,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     if (value === 'nostr' || value === 'blossom' || value === 'nsite') return showExperimental && isLoggedIn;
     return true;
   };
-  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value));
-  const selectedDestination = SAVE_DESTINATIONS.find((d) => d.value === mode) ?? SAVE_DESTINATIONS[0];
+  // The chosen one stays in the list when it is hidden meanwhile (a sign-in that ends),
+  // so the list never names another destination than the button below it.
+  const visibleDestinations = SAVE_DESTINATIONS.filter((d) => isDestinationVisible(d.value) || d.value === mode);
 
   // A finished "Host on MSP" upload: swap the Upload button for the confirmation.
   const isUploadDone = mode === 'hosted' && !!published;
@@ -1081,20 +1025,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       <ModalWrapper
         isOpen={true}
         onClose={handleClose}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            Save Feed
-            <span
-              className="import-help-icon"
-              onClick={() => setShowHelp(true)}
-              title="Show save type descriptions"
-              role="button"
-              aria-label="Show save type descriptions"
-            >
-              i
-            </span>
-          </div>
-        }
+        title="Save Feed"
+        titleAction={<HelpButton label="Show save type descriptions" onClick={() => setShowHelp(true)} />}
         footer={
           <div style={{ display: 'flex', gap: '12px', width: '100%' }}>
             {/* Once the upload lands, the action is done — drop the button so the
@@ -1135,57 +1067,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           </div>
         }
       >
-          <div className="form-group" style={{ marginBottom: '16px' }}>
-            <label className="form-label" id="save-dest-label">Save Destination</label>
-            <div className="save-dest" ref={destRef}>
-              <button
-                type="button"
-                className="save-dest-trigger"
-                aria-haspopup="listbox"
-                aria-expanded={destOpen}
-                aria-labelledby="save-dest-label"
-                onClick={() => (destOpen ? setDestOpen(false) : openDestMenu())}
-                onKeyDown={(e) => { if (e.key === 'Escape') setDestOpen(false); }}
-              >
-                <span className="save-dest-trigger-text">
-                  <span className="label">{selectedDestination.label}{selectedDestination.experimental ? ' 🧪' : ''}</span>
-                  <span className="blurb">{selectedDestination.blurb}</span>
-                </span>
-                <span className="save-dest-caret" aria-hidden="true">▾</span>
-              </button>
-              {destOpen && destMenuPos && createPortal(
-                <ul
-                  ref={destMenuRef}
-                  className="save-dest-menu"
-                  role="listbox"
-                  aria-labelledby="save-dest-label"
-                  style={{ top: destMenuPos.top, bottom: destMenuPos.bottom, left: destMenuPos.left, width: destMenuPos.width, maxHeight: destMenuPos.maxHeight }}
-                >
-                  {visibleDestinations.map((d) => (
-                    <li
-                      key={d.value}
-                      role="option"
-                      aria-selected={d.value === mode}
-                      tabIndex={0}
-                      className={`save-dest-option${d.value === mode ? ' selected' : ''}`}
-                      onClick={() => { selectMode(d.value); setDestOpen(false); }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMode(d.value); setDestOpen(false); }
-                        else if (e.key === 'Escape') setDestOpen(false);
-                      }}
-                    >
-                      <span className="save-dest-option-text">
-                        <span className="label">{d.label}{d.experimental ? ' 🧪' : ''}</span>
-                        <span className="blurb">{d.blurb}</span>
-                      </span>
-                      {d.value === mode && <span className="save-dest-check" aria-hidden="true">✓</span>}
-                    </li>
-                  ))}
-                </ul>,
-                document.body
-              )}
-            </div>
-          </div>
+          <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={selectMode} />
 
           <div className="nostr-album-preview">
             {isPublisherMode && publisherFeed ? (
@@ -1236,10 +1118,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 Upload your RSS feed to a Blossom server. Get a permanent MSP-hosted URL for podcast apps that always resolves to your latest upload.
               </p>
               <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
+                <label htmlFor="save-blossom-server-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
                   Blossom Server URL
                 </label>
                 <input
+                  id="save-blossom-server-url"
                   type="text"
                   value={blossomServer}
                   onChange={(e) => setBlossomServer(e.target.value)}
@@ -1248,7 +1131,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '4px',
-                    border: '1px solid var(--border-color)',
+                    border: '1px solid var(--field-border, var(--border-color))',
                     backgroundColor: 'var(--bg-secondary)',
                     color: 'var(--text-primary)',
                     fontSize: '0.875rem'
@@ -1257,10 +1140,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               </div>
               {feedUrl && (
                 <div style={{ marginTop: '12px' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                  <label htmlFor="save-direct-blossom-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
                     Direct Blossom URL (changes with each update)
                   </label>
                   <input
+                    id="save-direct-blossom-url"
                     type="text"
                     value={feedUrl}
                     readOnly
@@ -1269,7 +1153,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       width: '100%',
                       padding: '8px 12px',
                       borderRadius: '4px',
-                      border: '1px solid var(--border)',
+                      border: '1px solid var(--field-border, var(--border-color))',
                       backgroundColor: 'var(--bg-tertiary)',
                       color: 'var(--text-primary)',
                       fontSize: '0.75rem',
@@ -1280,10 +1164,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {stableUrl && (
                 <div style={{ marginTop: '16px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-stable-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     Stable Feed URL (for podcast apps)
                   </label>
                   <input
+                    id="save-stable-feed-url"
                     type="text"
                     value={stableUrl}
                     readOnly
@@ -1321,10 +1206,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                 Publish your feed as a decentralized nsite (NIP-5A) — experimental. Uploads to Blossom and creates a Nostr site manifest, reachable through any nsite gateway.
               </p>
               <div style={{ padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
+                <label htmlFor="save-blossom-server-url-2" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem' }}>
                   Blossom Server URL
                 </label>
                 <input
+                  id="save-blossom-server-url-2"
                   type="text"
                   value={blossomServer}
                   onChange={(e) => setBlossomServer(e.target.value)}
@@ -1333,7 +1219,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '4px',
-                    border: '1px solid var(--border-color)',
+                    border: '1px solid var(--field-border, var(--border-color))',
                     backgroundColor: 'var(--bg-secondary)',
                     color: 'var(--text-primary)',
                     fontSize: '0.875rem'
@@ -1347,10 +1233,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {nsiteUrl && (
                 <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-nsite-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     nsite Feed URL
                   </label>
                   <input
+                    id="save-nsite-feed-url"
                     type="text"
                     value={nsiteUrl}
                     readOnly
@@ -1384,10 +1271,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               )}
               {nsiteBlossomUrl && (
                 <div style={{ marginTop: '8px' }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  <label htmlFor="save-direct-blossom-url-2" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                     Direct Blossom URL (changes with each update)
                   </label>
                   <input
+                    id="save-direct-blossom-url-2"
                     type="text"
                     value={nsiteBlossomUrl}
                     readOnly
@@ -1396,7 +1284,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       width: '100%',
                       padding: '8px 12px',
                       borderRadius: '4px',
-                      border: '1px solid var(--border-color)',
+                      border: '1px solid var(--field-border, var(--border-color))',
                       backgroundColor: 'var(--bg-tertiary)',
                       color: 'var(--text-primary)',
                       fontSize: '0.7rem',
@@ -1456,7 +1344,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               {legacyHostedInfo && !hostedInfo && (
                 <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'rgba(59, 130, 246, 0.1)', borderRadius: '8px', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
                   <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    <strong style={{ color: '#3b82f6' }}>Feed Migration</strong>
+                    <strong style={{ color: 'var(--link-color)' }}>Feed Migration</strong>
                   </p>
                   <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Old URL: <code style={{ fontSize: '0.65rem' }}>{buildHostedUrl(legacyHostedInfo.feedId)}</code>
@@ -1496,20 +1384,21 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               {/* New feeds no longer show an edit-token panel — a signed-in identity (email/Nostr) owns the feed. */}
               {hostedUrl && (
                 <div style={{ marginTop: '16px', padding: '12px', backgroundColor: 'var(--bg-tertiary)', borderRadius: '8px', border: '1px solid var(--success)' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <label htmlFor="save-your-feed-url" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', fontSize: '0.875rem', fontWeight: 600, color: 'var(--success)' }}>
                     Your Feed URL
                     {isNostrLinked && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(139, 92, 246, 0.2)', color: '#a78bfa', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(139, 92, 246, 0.2)', color: 'var(--accent-secondary)', borderRadius: '4px' }}>
                         Linked to Nostr
                       </span>
                     )}
                     {hostedInfo?.isDraft && (
-                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '0.7rem', padding: '2px 6px', backgroundColor: 'rgba(245, 158, 11, 0.2)', color: 'var(--warning)', borderRadius: '4px' }}>
                         DRAFT
                       </span>
                     )}
                   </label>
                   <input
+                    id="save-your-feed-url"
                     type="text"
                     value={hostedUrl}
                     readOnly
@@ -1567,9 +1456,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       one notice instead: there is no id to wait for. */}
                   {(podcastIndexPageId || (published && !published.isDraft)) && (
                     <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-color)' }}>
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <div style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Podcast Index
-                      </label>
+                      </div>
                       {feedHidden ? (
                         <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0 }}>
                           Listing is set to hidden, so MSP did not ask Podcast Index to add this
@@ -1585,7 +1474,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             href={`https://podcastindex.org/podcast/${podcastIndexPageId}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: '#3b82f6' }}
+                            style={{ color: 'var(--link-color)' }}
                           >
                             View on Podcast Index →
                           </a>
@@ -1620,7 +1509,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             href="https://podcastindex.org/add"
                             target="_blank"
                             rel="noopener noreferrer"
-                            style={{ color: '#3b82f6' }}
+                            style={{ color: 'var(--link-color)' }}
                           >
                             Add it manually →
                           </a>
@@ -1714,7 +1603,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           transition: 'border-color 0.2s'
                         }}
                       >
-                        <span style={{ fontSize: '1.5rem', marginBottom: '8px' }}>📁</span>
+                        <span style={{ fontSize: '1.5rem', marginBottom: '8px' }} aria-hidden="true">📁</span>
                         <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                           Upload Backup File
                         </span>
@@ -1748,7 +1637,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                             reader.readAsText(file);
                             e.target.value = '';
                           }}
-                          style={{ display: 'none' }}
+                          className="file-drop-input"
                         />
                       </label>
 
@@ -1760,10 +1649,11 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                       </div>
 
                       {/* Manual entry fields */}
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <label htmlFor="save-feed-id" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Feed ID
                       </label>
                       <input
+                        id="save-feed-id"
                         type="text"
                         value={restoreFeedId}
                         onChange={(e) => setRestoreFeedId(e.target.value)}
@@ -1772,7 +1662,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           width: '100%',
                           padding: '8px 12px',
                           borderRadius: '4px',
-                          border: '1px solid var(--border)',
+                          border: '1px solid var(--field-border, var(--border-color))',
                           backgroundColor: 'var(--bg-secondary)',
                           color: 'var(--text-primary)',
                           fontSize: '0.75rem',
@@ -1780,11 +1670,14 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           marginBottom: '8px'
                         }}
                       />
-                      <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                      <label htmlFor="save-edit-token" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                         Edit Token
                       </label>
                       <input
+                        id="save-edit-token"
                         type="text"
+                        autoComplete="off"
+                        spellCheck={false}
                         value={restoreToken}
                         onChange={(e) => setRestoreToken(e.target.value)}
                         placeholder="Your saved edit token"
@@ -1792,7 +1685,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           width: '100%',
                           padding: '8px 12px',
                           borderRadius: '4px',
-                          border: '1px solid var(--border)',
+                          border: '1px solid var(--field-border, var(--border-color))',
                           backgroundColor: 'var(--bg-secondary)',
                           color: 'var(--text-primary)',
                           fontSize: '0.75rem',
@@ -1844,10 +1737,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '12px' }}>
                 Submit a feed URL to Podcast Index so it gets indexed and becomes discoverable in apps like Fountain, Castamatic, and others.
               </p>
-              <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+              <label htmlFor="save-feed-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                 Feed URL
               </label>
               <input
+                id="save-feed-url"
+                aria-invalid={!!podcastIndexUrlError}
+                aria-describedby="save-feed-url-status"
                 type="text"
                 value={podcastIndexSubmitUrl}
                 onChange={(e) => handlePodcastIndexUrlChange(e.target.value)}
@@ -1856,23 +1752,25 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   width: '100%',
                   padding: '8px 12px',
                   borderRadius: '4px',
-                  border: `1px solid ${podcastIndexUrlError ? 'var(--error, #ef4444)' : 'var(--border-color)'}`,
+                  border: `1px solid ${podcastIndexUrlError ? 'var(--error, #ef4444)' : 'var(--field-border, var(--border-color))'}`,
                   backgroundColor: 'var(--bg-secondary)',
                   color: 'var(--text-primary)',
                   fontSize: '0.875rem',
                   fontFamily: 'monospace'
                 }}
               />
-              {podcastIndexUrlError && (
-                <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
-                  {podcastIndexUrlError}
-                </div>
-              )}
-              {!podcastIndexUrlError && podcastIndexVerifyWarning && (
-                <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
-                  ⚠ {podcastIndexVerifyWarning} Submit anyway if you're sure.
-                </div>
-              )}
+              <LiveStatus id="save-feed-url-status">
+                {podcastIndexUrlError && (
+                  <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
+                    ⚠ {podcastIndexUrlError}
+                  </div>
+                )}
+                {!podcastIndexUrlError && podcastIndexVerifyWarning && (
+                  <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
+                    ⚠ {podcastIndexVerifyWarning} Submit anyway if you're sure.
+                  </div>
+                )}
+              </LiveStatus>
               {podcastIndexResultUrl && (
                 <div style={{
                   marginTop: '12px',
@@ -1881,14 +1779,14 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   borderRadius: '8px',
                   border: '1px solid var(--success)'
                 }}>
-                  <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)' }}>
+                  <div style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)' }}>
                     View on Podcast Index
-                  </label>
+                  </div>
                   <a
                     href={podcastIndexResultUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ fontSize: '0.875rem', color: '#3b82f6', wordBreak: 'break-all' }}
+                    style={{ fontSize: '0.875rem', color: 'var(--link-color)', wordBreak: 'break-all' }}
                   >
                     {podcastIndexResultUrl}
                   </a>
@@ -1899,31 +1797,33 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   href="https://podcastindex.org/add"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ fontSize: '0.75rem', color: '#3b82f6' }}
+                  style={{ fontSize: '0.75rem', color: 'var(--link-color)' }}
                 >
                   Add feed manually on podcastindex.org →
                 </a>
               </div>
             </div>
           )}
-          {progress && (
-            <div style={{ marginTop: '12px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-              {progress.phase === 'tracks'
-                ? `Publishing track ${progress.current} of ${progress.total}: ${progress.trackTitle}`
-                : `Publishing playlist: ${progress.trackTitle}`
-              }
-            </div>
-          )}
+          <LiveStatus>
+            {progress && (
+              <div style={{ marginTop: '12px', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+                {progress.phase === 'tracks'
+                  ? `Publishing track ${progress.current} of ${progress.total}: ${progress.trackTitle}`
+                  : `Publishing playlist: ${progress.trackTitle}`
+                }
+              </div>
+            )}
 
-          {message && (
-            <div style={{
-              color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
-              marginTop: '12px',
-              fontSize: '0.875rem'
-            }}>
-              {message.text}
-            </div>
-          )}
+            {message && (
+              <div style={{
+                color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
+                marginTop: '12px',
+                fontSize: '0.875rem'
+              }}>
+                {{ error: '⚠ ', success: '✓ ', info: '' }[message.type]}<span>{message.text}</span>
+              </div>
+            )}
+          </LiveStatus>
         </ModalWrapper>
 
       {showHelp && (

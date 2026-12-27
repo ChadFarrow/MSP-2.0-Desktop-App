@@ -2,18 +2,20 @@ import { LISTING_CHOICES, describeServiceBlocks, listingFlags, listingOf } from 
 import type { BlockFlags, Listing } from '../utils/listing';
 
 interface ListingSelectProps {
+  id?: string;
   value: BlockFlags;
   onChange: (flags: Required<BlockFlags>) => void;
 }
 
 // One control for the block tags (utils/listing.ts), shared by the album and
 // publisher editors.
-export function ListingSelect({ value, onChange }: ListingSelectProps) {
+export function ListingSelect({ id, value, onChange }: ListingSelectProps) {
   const current = listingOf(value);
   const serviceBlocks = value.serviceBlocks ?? [];
   return (
     <>
       <select
+        id={id}
         className="form-select"
         value={current}
         onChange={e => onChange(listingFlags(e.target.value as Listing))}

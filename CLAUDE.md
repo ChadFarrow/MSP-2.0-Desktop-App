@@ -166,6 +166,8 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - The modal height cap lives on `.modal` (`max-height: 90vh`); `.modal-content` flexes with `min-height: 0`. Don't put a fixed height on `.modal-content`.
 - `.form-input` sets no width, so a row that puts something beside a `.form-grid` overflows on a phone unless the fields can wrap (`flex: 1 1 15rem; min-width: 0`).
 - Collapsible sections use `Section.tsx`.
+- **Everything works by keyboard and has a name for a screen reader.** Name a field with `FieldLabel` (`htmlFor` + the field's `id`, help text in `info`), switch with `Toggle`, open a dialog with `ModalWrapper` (it takes, keeps and returns the focus), and put text that comes and goes in `LiveStatus`, always rendered with the condition inside. A button with only a sign (✕) gets an `aria-label`. Never put an `InfoIcon` inside a `<label>`.
+- **No meaning by color alone**: an error starts with ⚠, a success with ✓, and a link inside a sentence is underlined. Text colors come from the tokens in `App.css`, which hold 4.5:1 in both themes; a field's edge is `--field-border` (3:1), a divider is `--border-color`.
 - The **New** button opens `NewFeedChoiceModal`: Start Blank, or Use Template (`ImportModal` with `templateMode`, imported through `handleTemplateImport`, which regenerates GUIDs and drops hosted credentials and the source's identity tags).
 
 ## Reference docs (read when relevant)

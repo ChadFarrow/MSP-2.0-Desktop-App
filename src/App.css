@@ -14,18 +14,30 @@
 
   --accent-primary: #8b5cf6;
   --accent-secondary: #a78bfa;
-  --accent-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  --accent-gradient: linear-gradient(135deg, #5568d3 0%, #764ba2 100%);
   --accent-bg-subtle: rgba(139, 92, 246, 0.1);
   --accent-bg-light: rgba(139, 92, 246, 0.05);
 
   --border-color: rgba(255, 255, 255, 0.18);
+  /* The edge of a field or a switch: 3:1 against its surroundings (WCAG 1.4.11). */
+  --field-border: rgba(255, 255, 255, 0.42);
   --border-focus: rgba(139, 92, 246, 0.5);
 
   --success: #10b981;
   --warning: #f59e0b;
   --error: #ef4444;
+  /* The names that inline styles in the components ask for. */
+  --success-color: #22c55e;
+  --warning-color: #f59e0b;
+  --danger-color: #ef4444;
+  --link-color: #60a5fa;
   --warning-bg: rgba(245, 158, 11, 0.1);
   --error-bg: rgba(239, 68, 68, 0.1);
+
+  /* Buttons that are filled with a color: 4.5:1 with their text, in both themes. */
+  --button-success-bg: #047857;
+  --button-danger-bg: #dc2626;
+  --button-warning-text: #1a1a24;
 
   --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
@@ -42,6 +54,9 @@
 
 /* Light Theme */
 [data-theme="light"] {
+  /* The browser's own parts: with dark, the calendar button of a date field is white. */
+  color-scheme: light;
+
   --bg-primary: #ffffff;
   --bg-secondary: #f5f5f7;
   --bg-tertiary: #e8e8ea;
@@ -49,21 +64,28 @@
   --bg-input: rgba(245, 245, 247, 0.95);
 
   --text-primary: #1d1d1f;
-  --text-secondary: #6e6e73;
-  --text-muted: #86868b;
+  --text-secondary: #515156;
+  --text-muted: #636368;
 
-  --accent-primary: #8b5cf6;
-  --accent-secondary: #a78bfa;
-  --accent-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  --accent-primary: #7c3aed;
+  --accent-secondary: #6d28d9;
+  --accent-gradient: linear-gradient(135deg, #5568d3 0%, #764ba2 100%);
   --accent-bg-subtle: rgba(139, 92, 246, 0.15);
   --accent-bg-light: rgba(139, 92, 246, 0.08);
   
   --border-color: rgba(0, 0, 0, 0.25);
+  --field-border: rgba(0, 0, 0, 0.5);
   --border-focus: rgba(139, 92, 246, 0.4);
 
-  --success: #10b981;
-  --warning: #f59e0b;
-  --error: #ef4444;
+  /* Darker than in the dark theme: these are text colors, 4.5:1 on every light
+     background. The -color names are what older inline styles ask for. */
+  --success: #065f46;
+  --warning: #92400e;
+  --error: #b91c1c;
+  --success-color: var(--success);
+  --warning-color: var(--warning);
+  --danger-color: var(--error);
+  --link-color: #1d4ed8;
   --warning-bg: rgba(245, 158, 11, 0.15);
   --error-bg: rgba(239, 68, 68, 0.15);
 
@@ -76,6 +98,15 @@
 
 [data-theme="light"] .track-number {
   background: #9e9ea3;
+}
+
+[data-theme="light"] .form-select,
+[data-theme="light"] .feed-type-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23636368' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+}
+
+[data-theme="light"] .toggle.active .toggle-knob {
+  background: #ffffff;
 }
 
 * {
@@ -167,7 +198,7 @@ body {
 .feed-type-select {
   padding: 8px 32px 8px 12px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 0.875rem;
@@ -264,7 +295,7 @@ body {
   width: 100%;
   padding: 10px 14px;
   background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   cursor: pointer;
@@ -305,8 +336,9 @@ body {
   font-size: 0.75rem;
 }
 
-/* Portaled to <body> and positioned via inline `top`/`left`/`width` so it
-   escapes the modal's overflow clipping; z-index sits above .modal-overlay. */
+/* Fixed, with inline `top`/`left`/`width`, so that it stands out of the dialog
+   instead of being cut off. That holds while .modal and .modal-content have no
+   transform, filter or backdrop-filter. */
 .save-dest-menu {
   position: fixed;
   margin: 0;
@@ -338,6 +370,10 @@ body {
 
 .save-dest-option.selected {
   background: var(--border-focus);
+}
+
+.save-dest-option.selected .blurb {
+  color: var(--text-primary);
 }
 
 .save-dest-option-text {
@@ -514,7 +550,7 @@ body {
 .form-textarea {
   padding: 10px 14px;
   background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: 0.875rem;
@@ -560,7 +596,7 @@ body {
   width: 44px;
   height: 24px;
   background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   cursor: pointer;
   transition: background var(--transition);
@@ -641,12 +677,12 @@ body {
 }
 
 .btn-success {
-  background: var(--success);
+  background: var(--button-success-bg);
   color: white;
 }
 
 .btn-danger {
-  background: var(--error);
+  background: var(--button-danger-bg);
   color: white;
 }
 
@@ -665,11 +701,6 @@ body {
   background: var(--bg-tertiary);
   border-color: var(--border-color);
   color: var(--text-primary);
-}
-
-.btn-primary:disabled,
-.btn-primary:disabled:hover {
-  color: white;
 }
 
 /* Repeatable List */
@@ -770,7 +801,7 @@ body {
 }
 
 .track-number:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 
@@ -1037,13 +1068,6 @@ body {
 
 .info-content h2 {
   font-size: 1.1rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  margin-bottom: 1.5rem;
-}
-
-.info-content h3 {
-  font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-primary);
   margin-top: 2rem;
@@ -1057,10 +1081,6 @@ body {
 
 .info-content a {
   color: var(--accent-secondary);
-  text-decoration: none;
-}
-
-.info-content a:hover {
   text-decoration: underline;
 }
 
@@ -1110,7 +1130,7 @@ body {
 .btn-warning {
   background: #ff9800;
   border-color: #ff9800;
-  color: white;
+  color: var(--button-warning-text);
 }
 
 .btn-warning:hover {
@@ -1138,7 +1158,14 @@ body {
   margin: 0 -20px 20px -20px;
   padding: 0 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   gap: 0;
+}
+
+/* Inside: the row cuts off what stands out of it. */
+.modal-tab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: -3px;
 }
 
 .modal-tab {
@@ -1160,8 +1187,19 @@ body {
 }
 
 .modal-tab.active {
-  color: var(--accent-primary);
+  color: var(--accent-secondary);
   border-bottom-color: var(--accent-primary);
+}
+
+/* Windows contrast mode gives the clear edge of the other tabs a color too. */
+@media (forced-colors: active) {
+  .modal-tab {
+    border-bottom-color: Canvas;
+  }
+
+  .modal-tab.active {
+    border-bottom-color: Highlight;
+  }
 }
 
 /* Template Cards */
@@ -1313,6 +1351,11 @@ body {
     padding: 16px;
   }
 
+  .modal-tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+
   .modal-footer {
     padding: 14px 16px;
     flex-wrap: wrap;
@@ -1431,7 +1474,10 @@ body {
     padding: 10px 12px;
   }
 
+  /* In the row, not centered over it: there is no room beside the feed type. */
   .header-title h1 {
+    position: static;
+    transform: none;
     font-size: 1rem;
   }
 
@@ -1548,35 +1594,13 @@ body {
   }
 }
 
-/* Info Icon Tooltip */
+/* Info Icon Tooltip. The icon itself: components/InfoIcon.css */
 .info-icon-wrapper {
   position: relative;
   display: inline-flex;
   align-items: center;
   margin-left: 4px;
   vertical-align: middle;
-}
-
-.info-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  color: var(--bg-primary);
-  font-size: 9px;
-  font-weight: 700;
-  cursor: help;
-  font-style: normal;
-  transition: background var(--transition);
-  vertical-align: middle;
-}
-
-.info-icon:hover,
-.info-icon-active {
-  background: var(--accent-primary);
 }
 
 .info-tooltip {
@@ -1654,12 +1678,6 @@ body {
     padding: 12px;
     margin: -12px;
     margin-left: -8px;
-  }
-
-  .info-icon {
-    width: 18px;
-    height: 18px;
-    font-size: 11px;
   }
 
   /* Anchor tooltip to the viewport so it never clips off-screen on narrow
@@ -1997,7 +2015,7 @@ body {
   border-radius: var(--radius-md);
 }
 
-.connect-option h4 {
+.connect-option h3 {
   margin: 0 0 8px 0;
   font-size: 0.9375rem;
   font-weight: 600;
@@ -2047,15 +2065,21 @@ body {
 }
 
 .connect-waiting {
-  color: var(--accent-primary);
+  color: var(--accent-secondary);
   font-size: 0.875rem;
   margin: 0;
   animation: pulse 2s ease-in-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .connect-waiting {
+    animation: none;
+  }
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.85; } /* text: it keeps 4.5:1 */
 }
 
 .connect-qr-actions {

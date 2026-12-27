@@ -81,6 +81,7 @@ function AppContent() {
   const [isTemplateMode, setIsTemplateMode] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownTriggerRef = useRef<HTMLButtonElement>(null);
   const { state: nostrState, logout: nostrLogout } = useNostr();
 
   // Podcast Index page id for the current feed — populated only when the feed is
@@ -343,6 +344,7 @@ function AppContent() {
             {/* Feed Type Dropdown */}
             <select
               className="feed-type-select"
+              aria-label="Feed type"
               value={state.feedType}
               onChange={(e) => handleSwitchFeedType(e.target.value as FeedType)}
             >
@@ -353,8 +355,20 @@ function AppContent() {
           </div>
           <div className="header-actions">
             <NostrLoginButton />
-            <div className="header-dropdown" ref={dropdownRef}>
+            <div
+              className="header-dropdown"
+              ref={dropdownRef}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || !showDropdown) return;
+                setShowDropdown(false);
+                dropdownTriggerRef.current?.focus();
+              }}
+              onBlur={e => {
+                if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowDropdown(false);
+              }}
+            >
               <button
+                ref={dropdownTriggerRef}
                 className="btn btn-secondary btn-small dropdown-trigger"
                 onClick={() => setShowDropdown(!showDropdown)}
                 aria-expanded={showDropdown}
@@ -363,7 +377,9 @@ function AppContent() {
                 ☰
               </button>
               {showDropdown && (
-                <div className="dropdown-menu">
+                // Each item closes the menu. The focus goes back to its button, so that
+                // a dialog that the item opened can return it there too.
+                <div className="dropdown-menu" onClick={() => dropdownTriggerRef.current?.focus()}>
                   <button
                     className="dropdown-item"
                     onClick={() => { setShowInfoModal(true); setShowDropdown(false); }}
@@ -468,7 +484,7 @@ function AppContent() {
             onClick={() => handleNew(state.feedType)}
             title={`New ${state.feedType === 'publisher' ? 'Publisher' : state.feedType === 'video' ? 'Video Feed' : 'Album'}`}
           >
-            <span className="bottom-toolbar-icon">📂</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📂</span>
             <span className="bottom-toolbar-label">New</span>
           </button>
           <button
@@ -476,7 +492,7 @@ function AppContent() {
             onClick={() => setShowImportModal(true)}
             title="Import"
           >
-            <span className="bottom-toolbar-icon">📥</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📥</span>
             <span className="bottom-toolbar-label">Import</span>
           </button>
           <button
@@ -484,7 +500,7 @@ function AppContent() {
             onClick={() => setShowSaveModal(true)}
             title="Save"
           >
-            <span className="bottom-toolbar-icon">💾</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">💾</span>
             <span className="bottom-toolbar-label">Save</span>
           </button>
           <button
@@ -492,7 +508,7 @@ function AppContent() {
             onClick={() => setShowPodpingModal(true)}
             title="Send Podping"
           >
-            <span className="bottom-toolbar-icon">📡</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">📡</span>
             <span className="bottom-toolbar-label">Podping</span>
           </button>
           <button
@@ -500,7 +516,7 @@ function AppContent() {
             onClick={() => setShowPreviewModal(true)}
             title="View Feed"
           >
-            <span className="bottom-toolbar-icon">👁️</span>
+            <span className="bottom-toolbar-icon" aria-hidden="true">👁️</span>
             <span className="bottom-toolbar-label">View Feed</span>
           </button>
           <button

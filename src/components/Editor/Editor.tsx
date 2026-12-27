@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFeed } from '../../store/feedStore';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
-import { LANGUAGES, PERSON_GROUPS, PERSON_ROLES, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
+import { LANGUAGES, personGroupSelect, personRoleSelect, firstPersonRole, createEmptyPersonRole, createEmptyTrack, isVideoMedium, isCommunitySupport, createSupportRecipients, hasUserRecipients, TRANSCRIPT_TYPES, DEFAULT_TRANSCRIPT_TYPE } from '../../types/feed';
 import type { PersonGroup, Track } from '../../types/feed';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { detectAddressType } from '../../utils/addressUtils';
@@ -18,6 +18,7 @@ import { lookupPublisherFeed, PUBLISHER_NOT_FOUND } from '../../utils/publisherL
 import { isUsableParty } from '../../utils/publisherParties';
 import { withRole } from '../../utils/publisherRole';
 import { BetaTag } from '../BetaTag';
+import { FieldLabel } from '../FieldLabel';
 import { InfoIcon } from '../InfoIcon';
 import { ListingSelect } from '../ListingSelect';
 import { Section } from '../Section';
@@ -37,68 +38,13 @@ import { FeedCheckPanel } from '../FeedCheckPanel';
 import { PubDateInput } from '../PubDateInput';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { NewFeedGuidModal } from '../modals/NewFeedGuidModal';
+import { RolesModal } from '../modals/RolesModal';
+import { LiveStatus } from '../LiveStatus';
 import { TrackGuidBanner, TrackGuidField } from './TrackGuidField';
 import { EnclosureSizeNote } from './EnclosureSizeNote';
+import './TrackHeader.css';
 
 const WEB_URL_RE = /^https?:\/\//i;
-
-// Roles Reference Modal
-function RolesModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  if (!isOpen) return null;
-
-  return (
-    <div className="modal-overlay" onClick={onClose} style={{
-      position: 'fixed',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: 'rgba(0, 0, 0, 0.7)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1000
-    }}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{
-        background: 'var(--bg-secondary)',
-        borderRadius: '12px',
-        padding: '24px',
-        maxWidth: '900px',
-        maxHeight: '80vh',
-        overflow: 'auto',
-        width: '90%'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ margin: 0, color: 'var(--text-primary)' }}>Podcasting 2.0 Roles Reference</h2>
-          <button onClick={onClose} className="btn btn-icon" style={{ fontSize: '20px' }}>&times;</button>
-        </div>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
-          Full list of groups and roles from the Podcasting 2.0 taxonomy, plus custom music roles.
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '16px' }}>
-          {PERSON_GROUPS.map(group => (
-            <div key={group.value} style={{
-              background: 'var(--bg-tertiary)',
-              borderRadius: '8px',
-              padding: '16px'
-            }}>
-              <h4 style={{ margin: '0 0 12px 0', color: 'var(--accent-primary)', fontSize: '14px', textTransform: 'uppercase' }}>
-                {group.label}
-              </h4>
-              <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-                {PERSON_ROLES[group.value].map(role => (
-                  <li key={role.value} style={{ color: 'var(--text-primary)', padding: '4px 0', fontSize: '13px' }}>
-                    {role.label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function Op3StatsLink({ podcastGuid }: { podcastGuid: string }) {
   const [hasStats, setHasStats] = useState<boolean | null>(null);
@@ -342,15 +288,17 @@ export function Editor() {
 
   return (
     <>
-      <div className="main-content">
+      <main className="main-content">
         <div className="editor-panel">
           <FeedCheckPanel knownFeeds={state.knownFeeds} onCheckSize={checkSize} />
           {/* Album/Video Info Section */}
           <Section id="section-info" title={isVideo ? "Video Info" : "Album Info"} icon={isVideo ? "🎬" : "💿"}>
             <div className="form-grid">
               <div className="form-group">
-                <label className="form-label">Artist/Band <span className="required">*</span><InfoIcon text={FIELD_INFO.author} /></label>
+                <FieldLabel htmlFor="album-author" info={FIELD_INFO.author}>Artist/Band <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <input
+                  id="album-author"
+                  aria-required="true"
                   type="text"
                   className="form-input"
                   placeholder="Enter artist or band name"
@@ -359,8 +307,10 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">{isVideo ? 'Video Title' : 'Album Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.title} /></label>
+                <FieldLabel htmlFor="album-title" info={FIELD_INFO.title}>{isVideo ? 'Video Title' : 'Album Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <input
+                  id="album-title"
+                  aria-required="true"
                   type="text"
                   className="form-input"
                   placeholder={isVideo ? "Enter video title" : "Enter album title"}
@@ -369,8 +319,9 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Website<InfoIcon text={FIELD_INFO.link} /></label>
+                <FieldLabel htmlFor="album-link" info={FIELD_INFO.link}>Website</FieldLabel>
                 <input
+                  id="album-link"
                   type="url"
                   className="form-input"
                   placeholder="https://yourband.com"
@@ -379,8 +330,10 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Language <span className="required">*</span><InfoIcon text={FIELD_INFO.language} /></label>
+                <FieldLabel htmlFor="album-language" info={FIELD_INFO.language}>Language <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <select
+                  id="album-language"
+                  aria-required="true"
                   className="form-select"
                   value={album.language || 'en'}
                   onChange={e => dispatch({ type: 'UPDATE_ALBUM', payload: { language: e.target.value } })}
@@ -391,8 +344,8 @@ export function Editor() {
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">Listing<InfoIcon text={FIELD_INFO.listing} /></label>
-                <ListingSelect value={album} onChange={flags => dispatch({ type: 'UPDATE_ALBUM', payload: flags })} />
+                <FieldLabel htmlFor="album-listing" info={FIELD_INFO.listing}>Listing</FieldLabel>
+                <ListingSelect id="album-listing" value={album} onChange={flags => dispatch({ type: 'UPDATE_ALBUM', payload: flags })} />
               </div>
               <div className="form-group" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingTop: '28px', gap: '10px' }}>
                 <Toggle
@@ -420,8 +373,10 @@ export function Editor() {
                 )}
               </div>
               <div className="form-group full-width">
-                <label className="form-label">Description <span className="required">*</span><InfoIcon text={FIELD_INFO.description} /></label>
+                <FieldLabel htmlFor="album-description" info={FIELD_INFO.description}>Description <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <textarea
+                  id="album-description"
+                  aria-required="true"
                   className="form-textarea"
                   placeholder="Describe your album, band members, recording info, etc."
                   value={album.description || ''}
@@ -439,9 +394,11 @@ export function Editor() {
                 onChange={locations => dispatch({ type: 'UPDATE_ALBUM', payload: { locations } })}
               />
               <div className="form-group">
-                <label className="form-label">Podcast GUID <span className="required">*</span><InfoIcon text={FIELD_INFO.podcastGuid} /></label>
+                <FieldLabel htmlFor="album-podcastGuid" info={FIELD_INFO.podcastGuid}>Podcast GUID <span className="required" aria-hidden="true">*</span></FieldLabel>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
+                    id="album-podcastGuid"
+                    aria-required="true"
                     type="text"
                     className="form-input"
                     placeholder="Auto-generated UUID"
@@ -460,8 +417,9 @@ export function Editor() {
                 </div>
               </div>
               <div className="form-group">
-                <label className="form-label">Keywords<InfoIcon text={FIELD_INFO.keywords} /></label>
+                <FieldLabel htmlFor="album-keywords" info={FIELD_INFO.keywords}>Keywords</FieldLabel>
                 <input
+                  id="album-keywords"
                   type="text"
                   className="form-input"
                   placeholder="rock, indie, guitar, electronic"
@@ -470,8 +428,9 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Owner Name<InfoIcon text={FIELD_INFO.ownerName} /></label>
+                <FieldLabel htmlFor="album-ownerName" info={FIELD_INFO.ownerName}>Owner Name</FieldLabel>
                 <input
+                  id="album-ownerName"
                   type="text"
                   className="form-input"
                   placeholder="Your name or band name"
@@ -480,8 +439,9 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Owner Email<InfoIcon text={FIELD_INFO.ownerEmail} /></label>
+                <FieldLabel htmlFor="album-ownerEmail" info={FIELD_INFO.ownerEmail}>Owner Email</FieldLabel>
                 <input
+                  id="album-ownerEmail"
                   type="email"
                   className="form-input"
                   placeholder="contact@yourband.com"
@@ -490,9 +450,10 @@ export function Editor() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Artist npub<InfoIcon text={FIELD_INFO.artistNpub} /></label>
+                <FieldLabel htmlFor="album-artistNpub" info={FIELD_INFO.artistNpub}>Artist npub</FieldLabel>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
+                    id="album-artistNpub"
                     type="text"
                     className="form-input"
                     placeholder="npub1..."
@@ -538,12 +499,13 @@ export function Editor() {
           <Section id="section-credits" title="Credits / Persons" icon="&#128100;">
             <div className="repeatable-list">
               {album.persons.map((person, personIndex) => (
-                <div key={personIndex} className="repeatable-item">
+                <div key={personIndex} className="repeatable-item" role="group" aria-label={`Person ${personIndex + 1}`}>
                   <div className="repeatable-item-content">
                     <div className="form-grid">
                       <div className="form-group">
-                        <label className="form-label">Name<InfoIcon text={FIELD_INFO.personName} /></label>
+                        <FieldLabel htmlFor={`person-${personIndex}-name`} info={FIELD_INFO.personName}>Name</FieldLabel>
                         <input
+                          id={`person-${personIndex}-name`}
                           type="text"
                           className="form-input"
                           placeholder="Person name"
@@ -555,8 +517,9 @@ export function Editor() {
                         />
                       </div>
                       <div className="form-group">
-                        <label className="form-label">Website<InfoIcon text={FIELD_INFO.personHref} /></label>
+                        <FieldLabel htmlFor={`person-${personIndex}-href`} info={FIELD_INFO.personHref}>Website</FieldLabel>
                         <input
+                          id={`person-${personIndex}-href`}
                           type="url"
                           className="form-input"
                           placeholder="https://..."
@@ -568,8 +531,9 @@ export function Editor() {
                         />
                       </div>
                       <div className="form-group">
-                        <label className="form-label">Photo URL<InfoIcon text={FIELD_INFO.personImg} /></label>
+                        <FieldLabel htmlFor={`person-${personIndex}-img`} info={FIELD_INFO.personImg}>Photo URL</FieldLabel>
                         <input
+                          id={`person-${personIndex}-img`}
                           type="url"
                           className="form-input"
                           placeholder="https://..."
@@ -581,8 +545,9 @@ export function Editor() {
                         />
                       </div>
                       <div className="form-group">
-                        <label className="form-label">Nostr npub<InfoIcon text={FIELD_INFO.personNpub} /></label>
+                        <FieldLabel htmlFor={`person-${personIndex}-npub`} info={FIELD_INFO.personNpub}>Nostr npub</FieldLabel>
                         <input
+                          id={`person-${personIndex}-npub`}
                           type="text"
                           className="form-input"
                           placeholder="npub1..."
@@ -600,7 +565,7 @@ export function Editor() {
                       {/* Left column: Roles section */}
                     <div className="person-roles-section" style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                        <label className="form-label" style={{ margin: 0 }}>Roles<InfoIcon text={FIELD_INFO.personRole} /></label>
+                        <FieldLabel info={FIELD_INFO.personRole} style={{ margin: 0 }}>Roles</FieldLabel>
                         <button
                           className="btn btn-secondary"
                           style={{ fontSize: '14px', padding: '8px 16px' }}
@@ -662,6 +627,7 @@ export function Editor() {
                                   payload: { personIndex, roleIndex }
                                 })}
                                 title="Remove role"
+                                aria-label={`Remove role ${roleIndex + 1}`}
                               >
                                 &#10005;
                               </button>
@@ -703,7 +669,7 @@ export function Editor() {
                           {person.img ? (
                             <img
                               src={person.img}
-                              alt={person.name || 'Person thumbnail'}
+                              alt={`Photo of ${person.name || 'this person'}`}
                               style={{
                                 width: '100%',
                                 display: 'block'
@@ -739,6 +705,7 @@ export function Editor() {
                   <div className="repeatable-item-actions">
                     <button
                       className="btn btn-icon btn-danger"
+                      aria-label={`Remove person ${personIndex + 1}`}
                       onClick={() => dispatch({ type: 'REMOVE_PERSON', payload: personIndex })}
                     >
                       &#10005;
@@ -779,8 +746,11 @@ export function Editor() {
               Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
             </p>
             <div className="form-group">
-              <label className="form-label">Publisher Feed URL<InfoIcon text={FIELD_INFO.publisherUrl} /></label>
+              <FieldLabel htmlFor="album-publisherUrl" info={FIELD_INFO.publisherUrl}>Publisher Feed URL</FieldLabel>
               <input
+                id="album-publisherUrl"
+                aria-invalid={!!publisherFeedUrlError}
+                aria-describedby="album-publisherUrl-status"
                 type="url"
                 className="form-input"
                 placeholder="https://example.com/publisher-feed.xml"
@@ -800,59 +770,61 @@ export function Editor() {
                 }}
                 style={publisherFeedUrlError ? { borderColor: 'var(--error, #ef4444)' } : undefined}
               />
-              {publisherFeedUrlError && (
-                <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
-                  {publisherFeedUrlError}
-                </p>
-              )}
-              {publisherLookup.loading && (
-                <p style={{ color: 'var(--text-tertiary)', marginTop: '8px', fontSize: '12px' }}>
-                  Looking up feed in Podcast Index...
-                </p>
-              )}
-              {publisherLookup.error && (
-                <div style={{ marginTop: '8px' }}>
-                  <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
-                    ⚠ {publisherLookup.error}
+              <LiveStatus id="album-publisherUrl-status" atomic={false}>
+                {publisherFeedUrlError && (
+                  <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '6px', marginBottom: 0 }}>
+                    ⚠ {publisherFeedUrlError}
                   </p>
-                  {publisherLookup.error === PUBLISHER_NOT_FOUND && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <button
-                        className="btn btn-secondary"
-                        onClick={handleSubmitToPI}
-                        disabled={piSubmitting || !!publisherFeedUrlError}
-                        style={{ fontSize: '12px', padding: '6px 12px' }}
-                      >
-                        {piSubmitting
-                          ? 'Submitting...'
-                          : piBypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
-                      </button>
-                      {piSubmitResult && (
-                        <span style={{
-                          color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                          fontSize: '12px'
-                        }}>
-                          {piSubmitResult.message}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-              {album.publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
-                  {publisherLookup.feedImage && (
-                    <img
-                      src={publisherLookup.feedImage}
-                      alt=""
-                      style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover' }}
-                    />
-                  )}
-                  <p style={{ color: 'var(--success)', fontSize: '12px', margin: 0 }}>
-                    ✓ Found: {publisherLookup.feedTitle || 'Publisher Feed'}
+                )}
+                {publisherLookup.loading && (
+                  <p style={{ color: 'inherit', marginTop: '8px', fontSize: '12px' }}>
+                    Looking up feed in Podcast Index...
                   </p>
-                </div>
-              )}
+                )}
+                {publisherLookup.error && (
+                  <div style={{ marginTop: '8px' }}>
+                    <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
+                      ⚠ {publisherLookup.error}
+                    </p>
+                    {publisherLookup.error === PUBLISHER_NOT_FOUND && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          className="btn btn-secondary"
+                          onClick={handleSubmitToPI}
+                          disabled={piSubmitting || !!publisherFeedUrlError}
+                          style={{ fontSize: '12px', padding: '6px 12px' }}
+                        >
+                          {piSubmitting
+                            ? 'Submitting...'
+                            : piBypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
+                        </button>
+                        {piSubmitResult && (
+                          <span style={{
+                            color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                            fontSize: '12px'
+                          }}>
+                            {piSubmitResult.success ? '✓' : '⚠'} {piSubmitResult.message}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {album.publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
+                    {publisherLookup.feedImage && (
+                      <img
+                        src={publisherLookup.feedImage}
+                        alt=""
+                        style={{ width: '40px', height: '40px', borderRadius: '4px', objectFit: 'cover' }}
+                      />
+                    )}
+                    <p style={{ color: 'var(--success)', fontSize: '12px', margin: 0 }}>
+                      ✓ Found: {publisherLookup.feedTitle || 'Publisher Feed'}
+                    </p>
+                  </div>
+                )}
+              </LiveStatus>
             </div>
             {/* Beta (podcast-namespace PR #793): the role of the publisher, and
                 further publishers. Shown with Show Beta Features on, or when the
@@ -938,10 +910,18 @@ export function Editor() {
             )}
             <div className="track-list">
               {album.tracks.map((track, index) => (
-                <div key={track.id} className="repeatable-item" style={{ flexDirection: 'column' }}>
+                <div
+                  key={track.id}
+                  className="repeatable-item"
+                  role="group"
+                  aria-label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
+                  style={{ flexDirection: 'column' }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
-                    <div
-                      style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, cursor: 'pointer' }}
+                    <button
+                      type="button"
+                      className="track-header"
+                      aria-expanded={!collapsedTracks[track.id]}
                       onClick={() => toggleTrackCollapse(track.id)}
                     >
                       <span className="track-number">{track.trackNumber}</span>
@@ -949,12 +929,13 @@ export function Editor() {
                       {track.duration && track.duration !== '00:00:00' && (
                         <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>{track.duration}</span>
                       )}
-                      <span style={{ color: 'var(--text-secondary)' }}>
+                      <span style={{ color: 'var(--text-secondary)' }} aria-hidden="true">
                         {collapsedTracks[track.id] ? '▶' : '▼'}
                       </span>
-                    </div>
+                    </button>
                     <button
                       className="btn btn-icon btn-danger"
+                      aria-label={`Remove ${isVideo ? 'video' : 'track'} ${index + 1}`}
                       onClick={() => dispatch({ type: 'REMOVE_TRACK', payload: index })}
                     >
                       &#10005;
@@ -963,8 +944,10 @@ export function Editor() {
                   {!collapsedTracks[track.id] && (
                   <div className="form-grid" style={{ marginTop: '12px' }}>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video Title' : 'Track Title'} <span className="required">*</span><InfoIcon text={FIELD_INFO.trackTitle} /></label>
+                      <FieldLabel htmlFor={`track-${index}-title`} info={FIELD_INFO.trackTitle}>{isVideo ? 'Video Title' : 'Track Title'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                       <input
+                        id={`track-${index}-title`}
+                        aria-required="true"
                         type="text"
                         className="form-input"
                         placeholder={isVideo ? "Enter video title" : "Enter track title"}
@@ -976,8 +959,11 @@ export function Editor() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required">*</span><InfoIcon text={FIELD_INFO.enclosureUrl} /></label>
+                      <FieldLabel htmlFor={`track-${index}-enclosureUrl`} info={FIELD_INFO.enclosureUrl}>{isVideo ? 'Video URL' : 'MP3 URL'} <span className="required" aria-hidden="true">*</span></FieldLabel>
                       <input
+                        id={`track-${index}-enclosureUrl`}
+                        aria-required="true"
+                        aria-describedby={`track-${index}-enclosureUrl-status`}
                         type="url"
                         className="form-input"
                         placeholder={isVideo ? "https://example.com/video.mp4" : "https://example.com/track.mp3"}
@@ -1032,26 +1018,28 @@ export function Editor() {
                           });
                         }}
                       />
-                      {isVideo && resolvingNaddr[index] && (
-                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.85em', marginTop: '4px' }}>
-                          Resolving Nostr video...
-                        </div>
-                      )}
-                      {isVideo && naddrError[index] && (
-                        <div style={{ color: 'var(--error)', fontSize: '0.85em', marginTop: '4px' }}>
-                          {naddrError[index]}
-                        </div>
-                      )}
-                      {isVideo && !resolvingNaddr[index] && !track.enclosureUrl && (
-                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8em', marginTop: '4px', opacity: 0.7 }}>
-                          Tip: Paste a Nostr naddr to auto-fill video details
-                        </div>
-                      )}
-                      {!isVideo && track.enclosureUrl && !isKnownAudioFormat(track.enclosureUrl) && (
-                        <div style={{ color: 'var(--warning, #b8860b)', fontSize: '0.85em', marginTop: '4px' }}>
-                          URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}). Podcast apps may not play it.
-                        </div>
-                      )}
+                      <LiveStatus id={`track-${index}-enclosureUrl-status`}>
+                        {isVideo && resolvingNaddr[index] && (
+                          <div style={{ color: 'var(--text-secondary)', fontSize: '0.85em', marginTop: '4px' }}>
+                            Resolving Nostr video...
+                          </div>
+                        )}
+                        {isVideo && naddrError[index] && (
+                          <div style={{ color: 'var(--error)', fontSize: '0.85em', marginTop: '4px' }}>
+                            ⚠ {naddrError[index]}
+                          </div>
+                        )}
+                        {isVideo && !resolvingNaddr[index] && !track.enclosureUrl && (
+                          <div style={{ color: 'var(--text-secondary)', fontSize: '0.8em', marginTop: '4px', opacity: 0.7 }}>
+                            Tip: Paste a Nostr naddr to auto-fill video details
+                          </div>
+                        )}
+                        {!isVideo && track.enclosureUrl && !isKnownAudioFormat(track.enclosureUrl) && (
+                          <div style={{ color: 'var(--warning, #b8860b)', fontSize: '0.85em', marginTop: '4px' }}>
+                            ⚠ URL doesn't end with a recognized audio extension ({AUDIO_EXTENSION_LIST}). Podcast apps may not play it.
+                          </div>
+                        )}
+                      </LiveStatus>
                       <EnclosureSizeNote
                         track={track}
                         label={`${isVideo ? 'Video' : 'Track'} ${index + 1}`}
@@ -1062,6 +1050,7 @@ export function Editor() {
                           <video
                             src={track.enclosureUrl}
                             controls
+                            aria-label={`Play ${isVideo ? 'video' : 'track'} ${index + 1}: ${track.title || 'untitled'}`}
                             style={{ width: '100%', marginTop: '8px', maxHeight: '300px' }}
                             onError={e => (e.target as HTMLVideoElement).style.display = 'none'}
                           />
@@ -1069,6 +1058,7 @@ export function Editor() {
                           <audio
                             src={track.enclosureUrl}
                             controls
+                            aria-label={`Play ${isVideo ? 'video' : 'track'} ${index + 1}: ${track.title || 'untitled'}`}
                             style={{ width: '100%', marginTop: '8px' }}
                             onError={e => (e.target as HTMLAudioElement).style.display = 'none'}
                           />
@@ -1076,8 +1066,10 @@ export function Editor() {
                       )}
                     </div>
                     <div className="form-group">
-                      <label className="form-label">Duration (HH:MM:SS) <span className="required">*</span><InfoIcon text={FIELD_INFO.trackDuration} /></label>
+                      <FieldLabel htmlFor={`track-${index}-duration`} info={FIELD_INFO.trackDuration}>Duration (HH:MM:SS) <span className="required" aria-hidden="true">*</span></FieldLabel>
                       <input
+                        id={`track-${index}-duration`}
+                        aria-required="true"
                         type="text"
                         className="form-input"
                         placeholder="00:00:00"
@@ -1101,15 +1093,17 @@ export function Editor() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">Pub Date<InfoIcon text={isVideo ? FIELD_INFO.videoPubDate : FIELD_INFO.trackPubDate} /></label>
+                      <FieldLabel htmlFor={`track-${index}-pubDate`} info={isVideo ? FIELD_INFO.videoPubDate : FIELD_INFO.trackPubDate}>Pub Date</FieldLabel>
                       <PubDateInput
+                        id={`track-${index}-pubDate`}
                         value={track.pubDate}
                         onChange={pubDate => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { pubDate } } })}
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Video #' : 'Track #'} (Episode)<InfoIcon text={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode} /></label>
+                      <FieldLabel htmlFor={`track-${index}-episode`} info={isVideo ? FIELD_INFO.videoEpisode : FIELD_INFO.trackEpisode}>{isVideo ? 'Video #' : 'Track #'} (Episode)</FieldLabel>
                       <input
+                        id={`track-${index}-episode`}
                         type="number"
                         className="form-input"
                         placeholder={String(track.trackNumber)}
@@ -1133,8 +1127,9 @@ export function Editor() {
                       <div className="track-preview-container" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
                         {/* Left column: Description */}
                         <div className="track-description" style={{ flex: 1, minWidth: 0 }}>
-                          <label className="form-label">Description<InfoIcon text={FIELD_INFO.trackDescription} /></label>
+                          <FieldLabel htmlFor={`track-${index}-description`} info={FIELD_INFO.trackDescription}>Description</FieldLabel>
                           <textarea
+                            id={`track-${index}-description`}
                             className="form-textarea"
                             placeholder="Track description or notes"
                             value={track.description || ''}
@@ -1168,7 +1163,7 @@ export function Editor() {
                             {track.trackArtUrl ? (
                               <img
                                 src={track.trackArtUrl}
-                                alt={track.title || 'Track art thumbnail'}
+                                alt={`${isVideo ? 'Thumbnail' : 'Art'} of ${track.title || (isVideo ? 'this video' : 'this track')}`}
                                 style={{ width: '100%', display: 'block' }}
                                 onError={(e) => {
                                   (e.target as HTMLImageElement).style.display = 'none';
@@ -1190,8 +1185,9 @@ export function Editor() {
                       </div>
                     </div>
                     <div className="form-group">
-                      <label className="form-label">{isVideo ? 'Thumbnail URL' : 'Track Art URL'}<InfoIcon text={FIELD_INFO.trackArtUrl} /></label>
+                      <FieldLabel htmlFor={`track-${index}-artUrl`} info={FIELD_INFO.trackArtUrl}>{isVideo ? 'Thumbnail URL' : 'Track Art URL'}</FieldLabel>
                       <input
+                        id={`track-${index}-artUrl`}
                         type="url"
                         className="form-input"
                         placeholder={isVideo ? "Override cover art for this video" : "Override album art for this track"}
@@ -1213,9 +1209,10 @@ export function Editor() {
                       onChange={images => dispatch({ type: 'UPDATE_TRACK', payload: { index, track: { podcastImages: images } } })}
                     />
                     <div className="form-group">
-                      <label className="form-label">Lyrics URL<InfoIcon text={FIELD_INFO.transcriptUrl} /></label>
+                      <FieldLabel htmlFor={`track-${index}-transcriptUrl`} info={FIELD_INFO.transcriptUrl}>Lyrics URL</FieldLabel>
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                         <input
+                          id={`track-${index}-transcriptUrl`}
                           type="url"
                           className="form-input"
                           style={{ flex: '1 1 240px', minWidth: 0 }}
@@ -1324,15 +1321,16 @@ export function Editor() {
                   {/* Track-specific Persons */}
                   {track.overridePersons && !collapsedTracks[track.id] && (
                     <div style={{ marginTop: '12px', padding: '12px', background: 'var(--bg-primary)', borderRadius: '8px' }}>
-                      <h5 style={{ marginBottom: '12px', color: 'var(--text-secondary)' }}>Track Credits / Persons</h5>
+                      <h3 style={{ marginBottom: '12px', color: 'var(--text-secondary)', fontSize: '0.83em' }}>Track Credits / Persons</h3>
                       <div className="repeatable-list">
                         {track.persons.map((person, personIndex) => (
-                          <div key={personIndex} className="repeatable-item">
+                          <div key={personIndex} className="repeatable-item" role="group" aria-label={`Person ${personIndex + 1}`}>
                             <div className="repeatable-item-content">
                               <div className="form-grid">
                                 <div className="form-group">
-                                  <label className="form-label">Name<InfoIcon text={FIELD_INFO.personName} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-person-${personIndex}-name`} info={FIELD_INFO.personName}>Name</FieldLabel>
                                   <input
+                                    id={`track-${index}-person-${personIndex}-name`}
                                     type="text"
                                     className="form-input"
                                     placeholder="Person name"
@@ -1344,8 +1342,9 @@ export function Editor() {
                                   />
                                 </div>
                                 <div className="form-group">
-                                  <label className="form-label">Website<InfoIcon text={FIELD_INFO.personHref} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-person-${personIndex}-href`} info={FIELD_INFO.personHref}>Website</FieldLabel>
                                   <input
+                                    id={`track-${index}-person-${personIndex}-href`}
                                     type="url"
                                     className="form-input"
                                     placeholder="https://..."
@@ -1357,8 +1356,9 @@ export function Editor() {
                                   />
                                 </div>
                                 <div className="form-group">
-                                  <label className="form-label">Photo URL<InfoIcon text={FIELD_INFO.personImg} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-person-${personIndex}-img`} info={FIELD_INFO.personImg}>Photo URL</FieldLabel>
                                   <input
+                                    id={`track-${index}-person-${personIndex}-img`}
                                     type="url"
                                     className="form-input"
                                     placeholder="https://..."
@@ -1370,8 +1370,9 @@ export function Editor() {
                                   />
                                 </div>
                                 <div className="form-group">
-                                  <label className="form-label">Nostr npub<InfoIcon text={FIELD_INFO.personNpub} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-person-${personIndex}-npub`} info={FIELD_INFO.personNpub}>Nostr npub</FieldLabel>
                                   <input
+                                    id={`track-${index}-person-${personIndex}-npub`}
                                     type="text"
                                     className="form-input"
                                     placeholder="npub1..."
@@ -1387,7 +1388,7 @@ export function Editor() {
                               {/* Roles */}
                               <div style={{ marginTop: '12px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                                  <label className="form-label" style={{ margin: 0 }}>Roles<InfoIcon text={FIELD_INFO.personRole} /></label>
+                                  <FieldLabel info={FIELD_INFO.personRole} style={{ margin: 0 }}>Roles</FieldLabel>
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }}>
                                   {person.roles.map((role, roleIndex) => (
@@ -1442,6 +1443,7 @@ export function Editor() {
                                             payload: { trackIndex: index, personIndex, roleIndex }
                                           })}
                                           title="Remove role"
+                                aria-label={`Remove role ${roleIndex + 1}`}
                                         >
                                           &#10005;
                                         </button>
@@ -1464,6 +1466,7 @@ export function Editor() {
                             <div className="repeatable-item-actions">
                               <button
                                 className="btn btn-icon btn-danger"
+                                aria-label={`Remove person ${personIndex + 1}`}
                                 onClick={() => dispatch({ type: 'REMOVE_TRACK_PERSON', payload: { trackIndex: index, personIndex } })}
                               >
                                 &#10005;
@@ -1486,17 +1489,18 @@ export function Editor() {
                     const trackHasUserWithAddress = hasUserRecipients(trackRecipients);
                     return (
                     <div style={{ marginTop: '12px', padding: '12px', background: 'var(--bg-primary)', borderRadius: '8px' }}>
-                      <h5 style={{ marginBottom: '12px', color: 'var(--text-secondary)' }}>Track Value Recipients</h5>
+                      <h3 style={{ marginBottom: '12px', color: 'var(--text-secondary)', fontSize: '0.83em' }}>Track Value Recipients</h3>
                       <div className="repeatable-list">
                         {trackUserRecipients.map((recipient) => {
                           const rIndex = trackRecipients.indexOf(recipient);
                           return (
-                          <div key={rIndex} className="repeatable-item">
+                          <div key={rIndex} className="repeatable-item" role="group" aria-label={`Recipient ${rIndex + 1}`}>
                             <div className="repeatable-item-content">
                               <div className="form-grid">
                                 <div className="form-group">
-                                  <label className="form-label">Name<InfoIcon text={FIELD_INFO.recipientName} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-name`} info={FIELD_INFO.recipientName}>Name</FieldLabel>
                                   <input
+                                    id={`track-${index}-recipient-${rIndex}-name`}
                                     type="text"
                                     className="form-input"
                                     placeholder="Recipient name"
@@ -1512,8 +1516,9 @@ export function Editor() {
                                   />
                                 </div>
                                 <div className="form-group">
-                                  <label className="form-label">Address<InfoIcon text={FIELD_INFO.recipientAddress} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-address`} info={FIELD_INFO.recipientAddress}>Address</FieldLabel>
                                   <input
+                                    id={`track-${index}-recipient-${rIndex}-address`}
                                     type="text"
                                     className="form-input"
                                     placeholder="Node pubkey or LN address"
@@ -1531,8 +1536,9 @@ export function Editor() {
                                   />
                                 </div>
                                 <div className="form-group">
-                                  <label className="form-label">Split %<InfoIcon text={FIELD_INFO.recipientSplit} /></label>
+                                  <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-split`} info={FIELD_INFO.recipientSplit}>Split %</FieldLabel>
                                   <input
+                                    id={`track-${index}-recipient-${rIndex}-split`}
                                     type="number"
                                     className="form-input"
                                     placeholder="50"
@@ -1554,6 +1560,7 @@ export function Editor() {
                             <div className="repeatable-item-actions">
                               <button
                                 className="btn btn-icon btn-danger"
+                                aria-label={`Remove recipient ${rIndex + 1}`}
                                 onClick={() => {
                                   const newRecipients = [...trackRecipients];
                                   newRecipients.splice(rIndex, 1);
@@ -1622,17 +1629,18 @@ export function Editor() {
                               marginBottom: '12px',
                               lineHeight: 1.4
                             }}>
-                              Help sustain the Podcasting 2.0 ecosystem. These splits support MSP 2.0 and Podcast Index. Click the red X to remove.
+                              Help sustain the Podcasting 2.0 ecosystem. These splits support MSP 2.0 and Podcast Index. Click the X beside a split to remove it.
                             </div>
                             {trackPlatformRecipients.map((recipient) => {
                               const rIndex = trackRecipients.indexOf(recipient);
                               return (
-                              <div key={rIndex} className="repeatable-item">
+                              <div key={rIndex} className="repeatable-item" role="group" aria-label={`Recipient ${rIndex + 1}`}>
                                 <div className="repeatable-item-content">
                                   <div className="form-grid">
                                     <div className="form-group">
-                                      <label className="form-label">Name</label>
+                                      <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-name`}>Name</FieldLabel>
                                       <input
+                                        id={`track-${index}-recipient-${rIndex}-name`}
                                         type="text"
                                         className="form-input"
                                         value={recipient.name || ''}
@@ -1641,8 +1649,9 @@ export function Editor() {
                                       />
                                     </div>
                                     <div className="form-group">
-                                      <label className="form-label">Address</label>
+                                      <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-address`}>Address</FieldLabel>
                                       <input
+                                        id={`track-${index}-recipient-${rIndex}-address`}
                                         type="text"
                                         className="form-input"
                                         value={recipient.address || ''}
@@ -1651,8 +1660,9 @@ export function Editor() {
                                       />
                                     </div>
                                     <div className="form-group">
-                                      <label className="form-label">Split %<InfoIcon text={FIELD_INFO.recipientSplit} /></label>
+                                      <FieldLabel htmlFor={`track-${index}-recipient-${rIndex}-split`} info={FIELD_INFO.recipientSplit}>Split %</FieldLabel>
                                       <input
+                                        id={`track-${index}-recipient-${rIndex}-split`}
                                         type="number"
                                         className="form-input"
                                         placeholder="0"
@@ -1674,6 +1684,7 @@ export function Editor() {
                                 <div className="repeatable-item-actions">
                                   <button
                                     className="btn btn-icon btn-danger"
+                                    aria-label={`Remove recipient ${rIndex + 1}`}
                                     onClick={() => {
                                       const newRecipients = [...trackRecipients];
                                       newRecipients.splice(rIndex, 1);
@@ -1705,7 +1716,7 @@ export function Editor() {
             </div>
           </Section>
         </div>
-      </div>
+      </main>
       <RolesModal isOpen={showRolesModal} onClose={() => setShowRolesModal(false)} />
       <NewFeedGuidModal
         isOpen={showNewFeedGuid}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { PodcastLocation } from '../types/feed';
 import { FIELD_INFO } from '../data/fieldInfo';
 import {
@@ -13,7 +13,7 @@ import {
   withText,
   type PlaceMatch,
 } from '../utils/location';
-import { InfoIcon } from './InfoIcon';
+import { FieldLabel } from './FieldLabel';
 
 interface LocationFieldsProps {
   locations: PodcastLocation[] | undefined;
@@ -133,6 +133,7 @@ interface Lookup {
 }
 
 function PlaceField({ label, info, placeholder, rel, location, language, onChange, onRemove }: PlaceFieldProps) {
+  const id = useId();
   const text = location?.text ?? '';
   const [lookup, setLookup] = useState<Lookup | null>(null);
   // A bare address picked from the list: it waits for "Use the town only" or "Use this exact address".
@@ -195,11 +196,10 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
 
   return (
     <>
-      <label className="form-label">
-        {label}<InfoIcon text={info} />
-      </label>
+      <FieldLabel htmlFor={id} info={info}>{label}</FieldLabel>
       <div style={{ display: 'flex', gap: '8px' }}>
         <input
+          id={id}
           type="text"
           className="form-input"
           placeholder={placeholder}
@@ -208,7 +208,6 @@ function PlaceField({ label, info, placeholder, rel, location, language, onChang
           onChange={e => onChange(e.target.value ? withText(location, e.target.value, rel) : null)}
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!searching) void find(); } }}
           style={{ flex: 1, minWidth: 0 }}
-          aria-label={label}
         />
         <button
           type="button"

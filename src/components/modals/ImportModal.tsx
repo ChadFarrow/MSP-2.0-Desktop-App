@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type KeyboardEvent } from 'react';
 import { fetchFeedFromUrl } from '../../utils/xmlParser';
 import { loadAlbumsFromNostr, loadAlbumByDTag, fetchNostrMusicTracks, groupTracksByAlbum } from '../../utils/nostrSync';
 import { convertNostrMusicToAlbum, parseNostrEventJson } from '../../utils/nostrMusicConverter';
@@ -15,7 +15,11 @@ import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
 import type { SavedAlbumInfo, NostrMusicAlbumGroup } from '../../types/nostr';
 import type { Album } from '../../types/feed';
+import '../FileDrop.css';
 import { ModalWrapper } from './ModalWrapper';
+import { FieldLabel } from '../FieldLabel';
+import { LiveStatus } from '../LiveStatus';
+import { HelpButton } from './HelpButton';
 
 interface HostedFeedListItem {
   feedId: string;
@@ -28,6 +32,19 @@ interface HostedFeedListItem {
   ownerEmailHash?: string;
   isDraft?: boolean;
 }
+
+// A row of a list that is one large button: it holds blocks, which a <button> can't.
+const pressable = (onPress: () => void, disabled: boolean) => ({
+  role: 'button',
+  tabIndex: 0,
+  'aria-disabled': disabled,
+  onClick: () => { if (!disabled) onPress(); },
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!disabled) onPress();
+  }
+});
 
 interface ImportModalProps {
   onClose: () => void;
@@ -342,20 +359,8 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
       <ModalWrapper
         isOpen={true}
         onClose={onClose}
-        title={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {templateMode ? 'Import Feed as Template' : 'Import Feed'}
-            <span
-              className="import-help-icon"
-              onClick={() => setShowHelp(true)}
-              title="Show import type descriptions"
-              role="button"
-              aria-label="Show import type descriptions"
-            >
-              i
-            </span>
-          </div>
-        }
+        title={templateMode ? 'Import Feed as Template' : 'Import Feed'}
+        titleAction={<HelpButton label="Show import type descriptions" onClick={() => setShowHelp(true)} />}
         footer={
           <div style={{ display: 'flex', gap: '12px', width: '100%' }}>
             {mode === 'nostrMusic' ? (
@@ -407,8 +412,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
             </div>
           )}
           <div className="form-group" style={{ marginBottom: '16px' }}>
-            <label className="form-label">Import Source</label>
+            <FieldLabel htmlFor="import-source">Import Source</FieldLabel>
             <select
+              id="import-source"
               className="form-select"
               value={mode}
               onChange={(e) => {
@@ -441,14 +447,14 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                     <div
                       key={`${albumGroup.albumName}-${albumGroup.artist}-${index}`}
                       className="nostr-music-album-item"
-                      onClick={() => !loading && handleImportMusicAlbum(albumGroup)}
+                      {...pressable(() => handleImportMusicAlbum(albumGroup), loading)}
                       style={{ cursor: loading ? 'wait' : 'pointer' }}
                     >
                       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                         {albumGroup.imageUrl && (
                           <img
                             src={albumGroup.imageUrl}
-                            alt={albumGroup.albumName}
+                            alt=""
                             style={{ width: '48px', height: '48px', borderRadius: '4px', objectFit: 'contain', backgroundColor: 'var(--surface-color)' }}
                           />
                         )}
@@ -483,7 +489,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                     <div
                       key={savedAlbum.id}
                       className="nostr-album-item"
-                      onClick={() => !loading && handleLoadFromNostr(savedAlbum.dTag)}
+                      {...pressable(() => handleLoadFromNostr(savedAlbum.dTag), loading)}
                     >
                       <div className="nostr-album-item-title">{savedAlbum.title}</div>
                       <div className="nostr-album-item-date">{formatTimestamp(savedAlbum.createdAt)}</div>
@@ -527,7 +533,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                   transition: 'border-color 0.2s, background-color 0.2s'
                 }}
               >
-                <span style={{ fontSize: '2rem', marginBottom: '12px' }}>📄</span>
+                <span style={{ fontSize: '2rem', marginBottom: '12px' }} aria-hidden="true">📄</span>
                 <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   {fileName || 'Drop XML file here'}
                 </span>
@@ -538,14 +544,15 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                   type="file"
                   accept=".xml,application/xml,text/xml"
                   onChange={e => readFile(e.target.files?.[0])}
-                  style={{ display: 'none' }}
+                  className="file-drop-input"
                 />
               </label>
             </div>
           ) : mode === 'paste' ? (
             <div className="form-group">
-              <label className="form-label">Paste RSS XML</label>
+              <FieldLabel htmlFor="import-xml">Paste RSS XML</FieldLabel>
               <textarea
+                id="import-xml"
                 className="form-textarea"
                 style={{ minHeight: '200px', fontFamily: 'monospace', fontSize: '0.75rem' }}
                 placeholder="Paste your RSS feed XML here..."
@@ -559,8 +566,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
             </div>
           ) : mode === 'nostrEvent' ? (
             <div className="form-group">
-              <label className="form-label">Paste Nostr Event JSON (kind 36787)</label>
+              <FieldLabel htmlFor="import-nostr-event">Paste Nostr Event JSON (kind 36787)</FieldLabel>
               <textarea
+                id="import-nostr-event"
                 className="form-textarea"
                 style={{ minHeight: '200px', fontFamily: 'monospace', fontSize: '0.75rem' }}
                 placeholder='{"kind": 36787, "content": "...", "tags": [...], ...}'
@@ -573,8 +581,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
               {/* Show user's hosted feeds if logged in (Nostr or email) */}
               {canListFeeds && (
                 <div style={{ marginBottom: '16px' }}>
-                  <label className="form-label">My Hosted Feeds</label>
+                  <FieldLabel htmlFor="import-hosted-feeds">My Hosted Feeds</FieldLabel>
                   <select
+                    id="import-hosted-feeds"
                     className="form-select"
                     value=""
                     onChange={(e) => {
@@ -619,7 +628,8 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
               {/* Advanced / token path: collapsed by default. */}
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', textDecoration: 'underline', cursor: 'pointer', padding: 0, marginBottom: showManualImport ? '12px' : 0 }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', fontSize: '0.8rem', textDecoration: 'underline', cursor: 'pointer', padding: '5px 0', marginTop: '-5px', marginBottom: showManualImport ? '7px' : '-5px' }}
+                aria-expanded={showManualImport}
                 onClick={() => setShowManualImport(v => !v)}
               >
                 {showManualImport ? 'Hide manual import' : 'Have a Feed ID or edit token? Import manually'}
@@ -643,7 +653,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                   transition: 'border-color 0.2s'
                 }}
               >
-                <span style={{ fontSize: '1.5rem', marginBottom: '8px' }}>📁</span>
+                <span style={{ fontSize: '1.5rem', marginBottom: '8px' }} aria-hidden="true">📁</span>
                 <span style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   Upload Backup File
                 </span>
@@ -676,7 +686,7 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                     reader.readAsText(file);
                     e.target.value = '';
                   }}
-                  style={{ display: 'none' }}
+                  className="file-drop-input"
                 />
               </label>
 
@@ -687,8 +697,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                 <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-color)' }} />
               </div>
 
-              <label className="form-label">Feed ID</label>
+              <FieldLabel htmlFor="import-feed-id">Feed ID</FieldLabel>
               <input
+                id="import-feed-id"
                 type="text"
                 className="form-input"
                 placeholder="e.g. 95761582-a064-4430-8192-4571d8d3715b"
@@ -696,9 +707,12 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
                 onChange={e => setHostedFeedId(e.target.value)}
                 style={{ fontFamily: 'monospace', marginBottom: '12px' }}
               />
-              <label className="form-label">Edit Token (optional)</label>
+              <FieldLabel htmlFor="import-edit-token">Edit Token (optional)</FieldLabel>
               <input
+                id="import-edit-token"
                 type="text"
+                autoComplete="off"
+                spellCheck={false}
                 className="form-input"
                 placeholder="Your saved edit token"
                 value={hostedToken}
@@ -713,8 +727,9 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
             </div>
           ) : (
             <div className="form-group">
-              <label className="form-label">Feed URL</label>
+              <FieldLabel htmlFor="import-feed-url">Feed URL</FieldLabel>
               <input
+                id="import-feed-url"
                 type="url"
                 className="form-input"
                 placeholder="https://example.com/feed.xml"
@@ -724,11 +739,13 @@ export function ImportModal({ onClose, onImport, onLoadAlbum, isLoggedIn, templa
             </div>
           )}
 
-          {error && (
-            <div style={{ color: 'var(--error)', marginTop: '12px', fontSize: '0.875rem' }}>
-              {error}
-            </div>
-          )}
+          <LiveStatus>
+            {error && (
+              <div style={{ color: 'var(--error)', marginTop: '12px', fontSize: '0.875rem' }}>
+                ⚠ {error}
+              </div>
+            )}
+          </LiveStatus>
         </ModalWrapper>
 
       {showHelp && (

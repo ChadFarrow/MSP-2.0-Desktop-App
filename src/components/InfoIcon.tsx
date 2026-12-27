@@ -1,5 +1,8 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState, useRef, useContext, useEffect, useId, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { FieldNameContext } from './fieldName';
+import './InfoIcon.css';
+import './LiveStatus.css';
 
 interface InfoIconProps {
   text: string;
@@ -15,6 +18,8 @@ export function InfoIcon({ text }: InfoIconProps) {
     typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
   );
   const wrapperRef = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  const fieldNameId = useContext(FieldNameContext);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -65,6 +70,21 @@ export function InfoIcon({ text }: InfoIconProps) {
     };
   }, [pinned]);
 
+  // Escape closes the text, wherever the focus is. In the capture phase and with
+  // the event stopped there, so that the same press does not close the dialog
+  // that the icon stands in.
+  useEffect(() => {
+    if (!show) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setPinned(false);
+      setShow(false);
+    };
+    document.addEventListener('keydown', handleEscape, true);
+    return () => document.removeEventListener('keydown', handleEscape, true);
+  }, [show]);
+
   const handleClick = (e: React.MouseEvent | React.TouchEvent) => {
     e.stopPropagation();
     e.preventDefault();
@@ -80,8 +100,10 @@ export function InfoIcon({ text }: InfoIconProps) {
     }
   };
 
+  // Not on mobile: there the box can come up under the pointer, which then leaves
+  // the icon, so the box would close, open and close again.
   const handleMouseEnter = () => {
-    if (!pinned) {
+    if (!pinned && !isMobile) {
       setShow(true);
     }
   };
@@ -90,6 +112,14 @@ export function InfoIcon({ text }: InfoIconProps) {
     if (!pinned) {
       setShow(false);
     }
+  };
+
+  // Tab to the next control closes the text, or it would cover that control. A
+  // press of the mouse on no control (the text itself) has no relatedTarget.
+  const handleBlur = (e: React.FocusEvent) => {
+    if (!pinned || !e.relatedTarget) return;
+    setPinned(false);
+    setShow(false);
   };
 
   const handleClose = (e: React.MouseEvent | React.TouchEvent) => {
@@ -105,25 +135,37 @@ export function InfoIcon({ text }: InfoIconProps) {
       onTouchEnd={handleClose}
     >
       {text}
-      <span className="info-tooltip-close">tap to close</span>
+      <span className="info-tooltip-close" aria-hidden="true">tap to close</span>
     </div>
   ) : null;
 
   return (
     <span className="info-icon-wrapper" ref={wrapperRef}>
-      <span
+      <button
+        type="button"
+        id={id}
         className={`info-icon${pinned ? ' info-icon-active' : ''}`}
+        aria-label="Info:"
+        aria-labelledby={fieldNameId ? `${id} ${fieldNameId}` : undefined}
+        aria-expanded={show}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onClick={handleClick}
         onTouchEnd={handleClick}
+        onBlur={handleBlur}
       >
         i
-      </span>
+      </button>
       {/* On mobile the tooltip uses position: fixed to pin to the viewport.
           Ancestors that establish a containing block (e.g. .section's
-          backdrop-filter) would otherwise trap it, so portal it to <body>. */}
-      {isMobile ? tooltip && createPortal(tooltip, document.body) : tooltip}
+          backdrop-filter) would otherwise trap it, so portal it to <body>.
+          The status region is there before the text is, so a screen reader
+          speaks the text when it comes: on mobile from a copy that is not
+          shown, because the portaled box comes together with its text. */}
+      <span role="status">
+        {isMobile ? show && <span className="spoken-only">{text}</span> : tooltip}
+      </span>
+      {isMobile && tooltip && createPortal(<div aria-hidden="true">{tooltip}</div>, document.body)}
     </span>
   );
 }

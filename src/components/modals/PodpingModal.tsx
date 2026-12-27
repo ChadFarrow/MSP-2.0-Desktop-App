@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { LiveStatus } from '../LiveStatus';
 import { ModalWrapper } from './ModalWrapper';
 import { getHostedFeedInfo, buildHostedUrl } from '../../utils/hostedFeed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
@@ -219,11 +220,14 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
         Notify podcast apps that a feed was updated, via Podping/Hive. Indexers re-crawl the feed when they see the ping.
       </p>
       <div style={{ marginBottom: '12px' }}>
-        <label style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+        <label htmlFor="podping-url" style={{ display: 'block', marginBottom: '4px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
           Feed URL
         </label>
         <input
+          id="podping-url"
           type="text"
+          aria-invalid={!!urlError}
+          aria-describedby="podping-url-status"
           value={podpingUrl}
           onChange={(e) => handleUrlChange(e.target.value)}
           placeholder="https://example.com/feed.xml"
@@ -231,55 +235,59 @@ export function PodpingModal({ onClose, feedGuid, medium }: PodpingModalProps) {
             width: '100%',
             padding: '8px 12px',
             borderRadius: '4px',
-            border: `1px solid ${urlError ? 'var(--error, #ef4444)' : 'var(--border-color)'}`,
+            border: `1px solid ${urlError ? 'var(--error, #ef4444)' : 'var(--field-border, var(--border-color))'}`,
             backgroundColor: 'var(--bg-secondary)',
             color: 'var(--text-primary)',
             fontSize: '0.875rem',
             fontFamily: 'monospace'
           }}
         />
-        {urlError && (
-          <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
-            {urlError}
-          </div>
-        )}
-        {!urlError && reachWarning && (
-          <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
-            ⚠ {reachWarning} Send anyway if you're sure.
-          </div>
-        )}
-        {!urlError && isHostedUrl && (
-          <div style={noteStyle}>
-            This is an MSP-hosted feed. A podping doesn't upload your changes — if you edited
-            the feed, save it first with Save → Host on MSP (that sends a podping for you).
-          </div>
-        )}
+        <LiveStatus id="podping-url-status">
+          {urlError && (
+            <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--error, #ef4444)' }}>
+              ⚠ {urlError}
+            </div>
+          )}
+          {!urlError && reachWarning && (
+            <div style={{ marginTop: '6px', fontSize: '0.8rem', color: 'var(--warning-color, #f59e0b)' }}>
+              ⚠ {reachWarning} Send anyway if you're sure.
+            </div>
+          )}
+          {!urlError && isHostedUrl && (
+            <div style={noteStyle}>
+              This is an MSP-hosted feed. A podping doesn't upload your changes — if you edited
+              the feed, save it first with Save → Host on MSP (that sends a podping for you).
+            </div>
+          )}
+        </LiveStatus>
       </div>
-      {message && (
-        <div style={{
-          color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
-          marginTop: '12px',
-          fontSize: '0.875rem'
-        }}>
-          {message.type === 'success' ? `✅ ${message.text}` : message.text}
-        </div>
-      )}
-      {verify.status === 'checking' && (
-        <div style={noteStyle}>Checking Hive…</div>
-      )}
-      {verify.status === 'landed' && (
-        <div style={{ ...noteStyle, color: 'var(--success)' }}>
-          ✅ Podping received
-        </div>
-      )}
-      {verify.status === 'not-seen' && (
-        <div style={noteStyle}>
-          Not received yet — it may still be queued.
-        </div>
-      )}
-      {verify.status === 'unavailable' && verify.unreachable && (
-        <div style={noteStyle}>Couldn't check Hive right now.</div>
-      )}
+      <LiveStatus>
+        {message && (
+          <div style={{
+            color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
+            marginTop: '12px',
+            fontSize: '0.875rem'
+          }}>
+            {message.type === 'success' ? '✅' : '⚠'} {message.text}
+          </div>
+        )}
+        {verify.status === 'checking' && (
+          <div style={noteStyle}>Checking Hive…</div>
+        )}
+        {verify.status === 'landed' && (
+          <div style={{ ...noteStyle, color: 'var(--success)' }}>
+            ✅ Podping received
+          </div>
+        )}
+        {verify.status === 'not-seen' && (
+          <div style={noteStyle}>
+            Not received yet — it may still be queued.
+          </div>
+        )}
+        {verify.status === 'unavailable' && verify.unreachable && (
+          <div style={noteStyle}>Couldn't check Hive right now.</div>
+        )}
+      </LiveStatus>
     </ModalWrapper>
   );
 }

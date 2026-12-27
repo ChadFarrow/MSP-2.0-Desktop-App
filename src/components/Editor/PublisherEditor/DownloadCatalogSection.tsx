@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import type { PublisherFeed } from '../../../types/feed';
+import { FieldLabel } from '../../FieldLabel';
+import { LiveStatus } from '../../LiveStatus';
 import { Section } from '../../Section';
 import { fetchFeedFromUrl, parseRssFeed } from '../../../utils/xmlParser';
 import { generateRssFeed, downloadXml } from '../../../utils/xmlGenerator';
@@ -298,8 +300,12 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
       </p>
 
       <div className="form-group" style={{ marginBottom: '16px' }}>
-        <label className="form-label">Publisher Feed URL <span className="required">*</span></label>
+        <FieldLabel htmlFor="download-publisherUrl">Publisher Feed URL <span className="required" aria-hidden="true">*</span></FieldLabel>
         <input
+          id="download-publisherUrl"
+          aria-required="true"
+          aria-invalid={!!publisherFeedUrlError}
+          aria-describedby="download-publisherUrl-status"
           type="url"
           className="form-input"
           placeholder="https://example.com/publisher-feed.xml"
@@ -316,47 +322,49 @@ export function DownloadCatalogSection({ publisherFeed, feedInstance, linkBack }
         </p>
         {/* This URL is written into every catalog feed's <podcast:publisher> tag,
             so a malformed one propagates well beyond the Podcast Index submission. */}
-        {publisherFeedUrlError && (
-          <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
-            {publisherFeedUrlError}
-          </p>
-        )}
-        {urlValidation === 'checking' && (
-          <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
-            Checking Podcast Index...
-          </p>
-        )}
-        {urlValidation === 'found' && (
-          <p style={{ color: 'var(--success-color, #22c55e)', fontSize: '12px', marginTop: '4px' }}>
-            ✓ Found in Podcast Index
-          </p>
-        )}
-        {urlValidation === 'not-found' && (
-          <div style={{ marginTop: '8px' }}>
-            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
-              ⚠ Not found in Podcast Index. The feed must be hosted and publicly accessible before submitting.
+        <LiveStatus id="download-publisherUrl-status" atomic={false}>
+          {publisherFeedUrlError && (
+            <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
+              ⚠ {publisherFeedUrlError}
             </p>
-            <button
-              className="btn btn-secondary"
-              onClick={handleSubmitToPI}
-              disabled={isSubmitting || !publisherFeedUrl || !!publisherFeedUrlError}
-              style={{ padding: '6px 12px', fontSize: '13px' }}
-            >
-              {isSubmitting
-                ? 'Submitting...'
-                : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
-            </button>
-            {submitResult && (
-              <p style={{
-                color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                fontSize: '12px',
-                marginTop: '8px'
-              }}>
-                {submitResult.message}
+          )}
+          {urlValidation === 'checking' && (
+            <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>
+              Checking Podcast Index...
+            </p>
+          )}
+          {urlValidation === 'found' && (
+            <p style={{ color: 'var(--success-color, #22c55e)', fontSize: '12px', marginTop: '4px' }}>
+              ✓ Found in Podcast Index
+            </p>
+          )}
+          {urlValidation === 'not-found' && (
+            <div style={{ marginTop: '8px' }}>
+              <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
+                ⚠ Not found in Podcast Index. The feed must be hosted and publicly accessible before submitting.
               </p>
-            )}
-          </div>
-        )}
+              <button
+                className="btn btn-secondary"
+                onClick={handleSubmitToPI}
+                disabled={isSubmitting || !publisherFeedUrl || !!publisherFeedUrlError}
+                style={{ padding: '6px 12px', fontSize: '13px' }}
+              >
+                {isSubmitting
+                  ? 'Submitting...'
+                  : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
+              </button>
+              {submitResult && (
+                <p style={{
+                  color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                  fontSize: '12px',
+                  marginTop: '8px'
+                }}>
+                  {submitResult.success ? '✓' : '⚠'} {submitResult.message}
+                </p>
+              )}
+            </div>
+          )}
+        </LiveStatus>
       </div>
 
       {(!hasPublisherGuid || !publisherFeedUrl.trim() || !hasCatalogFeeds) && (

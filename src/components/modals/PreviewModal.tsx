@@ -3,6 +3,7 @@ import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard
 import { feedFileName } from '../../utils/downloadName';
 import type { Album, PublisherFeed } from '../../types/feed';
 import type { FeedType } from '../../store/feedStore';
+import { LiveStatus } from '../LiveStatus';
 import { ModalWrapper } from './ModalWrapper';
 
 // Simple XML syntax highlighter
@@ -203,6 +204,10 @@ export function PreviewModal({ onClose, album, publisherFeed, feedType = 'album'
       }
     >
       <pre
+        // Scrolls, so the arrow keys must reach it.
+        tabIndex={0}
+        role="region"
+        aria-label="RSS XML"
         style={{
           backgroundColor: '#1e1e1e',
           padding: '16px',
@@ -219,15 +224,17 @@ export function PreviewModal({ onClose, album, publisherFeed, feedType = 'album'
         {highlightedXml}
       </pre>
 
-      {message && (
-        <div style={{
-          color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
-          marginTop: '12px',
-          fontSize: '0.875rem'
-        }}>
-          {message.text}
-        </div>
-      )}
+      <LiveStatus>
+        {message && (
+          <div style={{
+            color: message.type === 'error' ? 'var(--error)' : 'var(--success)',
+            marginTop: '12px',
+            fontSize: '0.875rem'
+          }}>
+            {message.type === 'error' ? '⚠ ' : '✓ '}{message.text}
+          </div>
+        )}
+      </LiveStatus>
     </ModalWrapper>
   );
 }

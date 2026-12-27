@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import './CatalogFeedsSection.css';
 import type { PublisherFeed } from '../../../types/feed';
 import { createEmptyRemoteItem } from '../../../types/feed';
@@ -15,6 +16,8 @@ import { getPlatformHost, isMspHosted, linkBackMessage, platformRefusal, platfor
 import { buildHostedUrl } from '../../../utils/hostedFeed';
 import type { LinkBackState } from './useLinkBackStatus';
 import { BetaTag } from '../../BetaTag';
+import { FieldLabel } from '../../FieldLabel';
+import { LiveStatus } from '../../LiveStatus';
 import { InfoIcon } from '../../InfoIcon';
 import { Toggle } from '../../Toggle';
 import { Section } from '../../Section';
@@ -78,6 +81,12 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
   // Submit to Podcast Index state
   const [hasSearched, setHasSearched] = useState(false);
+  const [foundNothing, setFoundNothing] = useState(false);
+  const [justAdded, setJustAdded] = useState<{ guid: string; title: string } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const browseRef = useRef<HTMLButtonElement>(null);
+  // Only while it is true: not after a remove, and not for another publisher feed.
+  const addedTitle = publisherFeed.remoteItems.some(item => item.feedGuid === justAdded?.guid) ? justAdded?.title : '';
   const [submitUrl, setSubmitUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitResult, setSubmitResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -183,8 +192,23 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
+  // `detail` is 0 for a press by key or by a screen reader. The pressed button goes away
+  // with its row or its list, so the focus needs a place; a mouse does not.
+  const focusAfterKey = (e: MouseEvent, target?: HTMLElement | null) => {
+    if (e.detail === 0) target?.focus();
+  };
+  const focusNextRow = (e: MouseEvent, fallback: HTMLElement | null) => {
+    const list = e.currentTarget.parentElement?.parentElement;
+    const buttons = [...(list?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])];
+    const at = buttons.indexOf(e.currentTarget as HTMLElement);
+    focusAfterKey(e, buttons[at + 1] ?? buttons[at - 1] ?? fallback);
+  };
+  // A held Enter presses again and again, and the focus is on the next Add by then. Only
+  // Enter: a held Tab or arrow must go on.
+  const oncePerPress = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
+
   // Add feed from My MSP Feeds
-  const handleAddFromMyFeeds = (feed: MspFeed) => {
+  const handleAddFromMyFeeds = (feed: MspFeed, e: MouseEvent) => {
     // Check if already in catalog
     const alreadyExists = publisherFeed.remoteItems.some(item => item.feedGuid === feed.feedId);
     if (alreadyExists) return;
@@ -204,6 +228,10 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
     // Remove from displayed list
     setMyFeeds(prev => prev.filter(f => f.feedId !== feed.feedId));
+    // An empty list now means "all added", not "nothing found".
+    if (myFeeds.length === 1) setShowMyFeeds(false);
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, browseRef.current);
   };
 
   const handleSearch = async () => {
@@ -213,6 +241,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     setSearchError('');
     setSearchResults([]);
     setHasSearched(false);
+    setFoundNothing(false);
+    setJustAdded(null);
     setSubmitUrl('');
     setSubmitResult(null);
 
@@ -227,6 +257,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
 
       setSearchResults(data.feeds || []);
       setHasSearched(true);
+      setFoundNothing(!data.feeds?.length);
     } catch {
       setSearchError('Failed to search');
     } finally {
@@ -234,7 +265,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     }
   };
 
-  const handleAddFromSearch = (result: SearchResult) => {
+  const handleAddFromSearch = (result: SearchResult, e: MouseEvent) => {
     // The button is disabled for these; this is the backstop.
     if (getPlatformHost(result.url)) return;
     const newItem = {
@@ -249,6 +280,8 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
     dispatch({ type: 'ADD_REMOTE_ITEM', payload: newItem });
     void linkBack.checkItems([newItem]);
     setSearchResults(prev => prev.filter(r => r.id !== result.id));
+    setJustAdded({ guid: newItem.feedGuid, title: newItem.title });
+    focusNextRow(e, searchRef.current);
   };
 
   const handleSubmitToPI = async () => {
@@ -314,8 +347,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           states a role, so the toggle never hides what MSP writes. */}
       {(showBeta || role !== '') && (
         <div className="form-group beta-field" style={{ marginBottom: '20px' }}>
-          <label className="form-label">This publisher is <BetaTag /><InfoIcon text={PUBLISHER_FIELD_INFO.publisherRole} /></label>
+          <FieldLabel htmlFor="catalog-publisherRole" info={PUBLISHER_FIELD_INFO.publisherRole}>This publisher is <BetaTag /></FieldLabel>
           <select
+            id="catalog-publisherRole"
             className="form-select"
             value={role ?? 'mixed'}
             // The role lives on the catalog items, so there is nothing to hold it yet.
@@ -341,12 +375,14 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
           <input
+            ref={searchRef}
             type="text"
             className="form-input"
+            aria-label="Search Podcast Index"
             placeholder="Search by name, ID, or podcastindex.org URL..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleSearch()}
+            onKeyDown={e => e.key === 'Enter' && !e.repeat && handleSearch()}
             style={{ flex: 1 }}
           />
           <button
@@ -358,9 +394,20 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           </button>
         </div>
 
-        {searchError && (
-          <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>{searchError}</p>
-        )}
+        <LiveStatus>
+          {searchError && (
+            <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {searchError}</p>
+          )}
+          {addedTitle && <span className="spoken-only">{addedTitle} is added. </span>}
+          {searchResults.length > 0 && (
+            <span className="spoken-only">{searchResults.length} result{searchResults.length !== 1 ? 's' : ''}</span>
+          )}
+          {foundNothing && (
+            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', margin: '8px 0 12px' }}>
+              ⚠ No feeds found in the Podcast Index.
+            </p>
+          )}
+        </LiveStatus>
 
         {searchResults.length > 0 && (
           <div style={{
@@ -382,7 +429,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               </span>
               <button
                 className="btn btn-icon"
-                onClick={() => { setSearchResults([]); setSearchQuery(''); }}
+                onClick={e => { setSearchResults([]); setSearchQuery(''); setJustAdded(null); focusAfterKey(e, searchRef.current); }}
                 style={{ padding: '4px 8px', fontSize: '12px' }}
               >
                 Close
@@ -424,7 +471,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                 </div>
                 <button
                   className="btn btn-primary"
-                  onClick={() => handleAddFromSearch(result)}
+                  aria-label={platform ? undefined : `Add ${result.title}`}
+                  onKeyDown={oncePerPress}
+                  onClick={e => handleAddFromSearch(result, e)}
                   disabled={!!platform}
                   style={{ padding: '6px 16px', flexShrink: 0 }}
                 >
@@ -438,10 +487,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         )}
 
         {hasSearched && searchResults.length === 0 && !searchError && (
-          <div style={{ marginTop: '8px' }}>
-            <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '14px', marginBottom: '12px' }}>
-              ⚠ No feeds found in the Podcast Index.
-            </p>
+          <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '8px' }}>
               If your feed isn't indexed yet, enter the URL to submit it:
             </p>
@@ -449,6 +495,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               <input
                 type="url"
                 className="form-input"
+                aria-label="Feed URL to submit"
+                aria-invalid={!!submitUrlError}
+                aria-describedby="catalog-submit-status"
                 placeholder="https://example.com/feed.xml"
                 value={submitUrl}
                 onChange={e => {
@@ -468,19 +517,21 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                   : bypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
               </button>
             </div>
-            {submitUrlError && (
-              <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginBottom: '8px' }}>
-                {submitUrlError}
-              </p>
-            )}
-            {submitResult && (
-              <p style={{
-                color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                fontSize: '12px'
-              }}>
-                {submitResult.message}
-              </p>
-            )}
+            <LiveStatus id="catalog-submit-status">
+              {submitUrlError && (
+                <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginBottom: '8px' }}>
+                  ⚠ {submitUrlError}
+                </p>
+              )}
+              {submitResult && (
+                <p style={{
+                  color: submitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+                  fontSize: '12px'
+                }}>
+                  {submitResult.success ? '✓' : '⚠'} {submitResult.message}
+                </p>
+              )}
+            </LiveStatus>
           </div>
         )}
 
@@ -488,7 +539,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
         {nostrState.isLoggedIn && (
           <div style={{ marginBottom: '16px' }}>
             <button
+              ref={browseRef}
               className="btn btn-secondary"
+              onKeyDown={oncePerPress}
               onClick={handleFetchMyFeeds}
               disabled={loadingMyFeeds}
               style={{ marginBottom: '12px' }}
@@ -496,15 +549,17 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               {loadingMyFeeds ? 'Loading...' : '📂 Browse My MSP Feeds'}
             </button>
 
-            {myFeedsError && (
-              <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>{myFeedsError}</p>
-            )}
+            <LiveStatus>
+              {myFeedsError && (
+                <p style={{ color: 'var(--danger-color)', fontSize: '14px', marginBottom: '12px' }}>⚠ {myFeedsError}</p>
+              )}
 
-            {showMyFeeds && myFeeds.length === 0 && !loadingMyFeeds && !myFeedsError && (
-              <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '12px' }}>
-                No MSP-hosted feeds found linked to your Nostr identity.
-              </p>
-            )}
+              {showMyFeeds && myFeeds.length === 0 && !loadingMyFeeds && !myFeedsError && (
+                <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '12px' }}>
+                  No MSP-hosted feeds found linked to your Nostr identity.
+                </p>
+              )}
+            </LiveStatus>
 
             {myFeeds.length > 0 && (
               <div style={{
@@ -526,7 +581,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                   </span>
                   <button
                     className="btn btn-icon"
-                    onClick={() => { setMyFeeds([]); setShowMyFeeds(false); }}
+                    onClick={e => { setMyFeeds([]); setShowMyFeeds(false); focusAfterKey(e, browseRef.current); }}
                     style={{ padding: '4px 8px', fontSize: '12px' }}
                   >
                     Close
@@ -565,13 +620,15 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                           padding: '2px 8px',
                           borderRadius: '4px',
                           backgroundColor: feed.medium === 'video' ? 'rgba(139, 92, 246, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                          color: feed.medium === 'video' ? '#a78bfa' : '#60a5fa'
+                          color: feed.medium === 'video' ? 'var(--accent-secondary)' : 'var(--link-color)'
                         }}>
                           {feed.medium || 'music'}
                         </span>
                         <button
                           className="btn btn-primary"
-                          onClick={() => handleAddFromMyFeeds(feed)}
+                          aria-label={alreadyInCatalog ? undefined : `Add ${feed.title || 'Untitled Feed'}`}
+                          onKeyDown={oncePerPress}
+                          onClick={e => handleAddFromMyFeeds(feed, e)}
                           disabled={alreadyInCatalog}
                           style={{ padding: '6px 16px' }}
                         >
@@ -604,7 +661,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
           const platform = getPlatformHost(item.feedUrl);
           const linkStatus = platform ? undefined : linkBack.statusFor(item);
           return (
-          <div key={index} className="repeatable-item">
+          <div key={index} className="repeatable-item" role="group" aria-label={`Catalog feed ${index + 1}`}>
             <div className="repeatable-item-content" style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
               {/* Album Art Preview */}
               <div style={{ flexShrink: 0, position: 'relative' }}>
@@ -658,8 +715,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
               <div className="catalog-feed-fields">
                 <div className="form-grid">
                   <div className="form-group" style={{ width: '80px' }}>
-                    <label className="form-label">Order</label>
+                    <FieldLabel htmlFor={`catalog-${index}-order`}>Order</FieldLabel>
                     <input
+                      id={`catalog-${index}-order`}
                       type="number"
                       className="form-input"
                       min="1"
@@ -674,8 +732,9 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label className="form-label">Display Title<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemTitle} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-title`} info={PUBLISHER_FIELD_INFO.remoteItemTitle}>Display Title</FieldLabel>
                     <input
+                      id={`catalog-${index}-title`}
                       type="text"
                       className="form-input"
                       value={item.title || ''}
@@ -684,10 +743,12 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Feed GUID <span className="required">*</span><InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemFeedGuid} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-feedGuid`} info={PUBLISHER_FIELD_INFO.remoteItemFeedGuid}>Feed GUID <span className="required" aria-hidden="true">*</span></FieldLabel>
                     {/* Locked once a lookup filled the row (it has a title). A row from
                         "+ Add Feed" has none, so its GUID and URL can be typed (#181). */}
                     <input
+                      id={`catalog-${index}-feedGuid`}
+                      aria-required="true"
                       type="text"
                       className="form-input"
                       value={item.feedGuid || ''}
@@ -700,8 +761,11 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                     />
                   </div>
                   <div className="form-group">
-                    <label className="form-label">Feed URL<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemFeedUrl} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-feedUrl`} info={PUBLISHER_FIELD_INFO.remoteItemFeedUrl}>Feed URL</FieldLabel>
                     <input
+                      id={`catalog-${index}-feedUrl`}
+                      aria-invalid={!!feedUrlError}
+                      aria-describedby={`catalog-${index}-feedUrl-status`}
                       type="url"
                       className="form-input"
                       value={item.feedUrl || ''}
@@ -715,32 +779,35 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
                         borderColor: feedUrlError ? 'var(--error, #ef4444)' : undefined
                       }}
                     />
-                    {feedUrlError && (
-                      <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
-                        ⚠ This feed's URL (as registered in Podcast Index) has a problem: {feedUrlError} Some apps may fail to fetch it — consider re-hosting the feed at a clean URL and re-submitting.
-                      </p>
-                    )}
-                    {platform && (
-                      <p style={{ color: 'var(--warning)', fontSize: '12px', marginTop: '4px' }}>
-                        ⚠ {platformWarning(platform)}
-                      </p>
-                    )}
-                    {linkStatus === 'checking' && (
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>Checking…</p>
-                    )}
-                    {linkStatus && linkStatus !== 'checking' && (
-                      <p style={{
-                        color: linkStatus.status === 'linked' ? 'var(--text-secondary)' : 'var(--warning)',
-                        fontSize: '12px',
-                        marginTop: '4px'
-                      }}>
-                        {linkStatus.status === 'linked' ? '✓ ' : ''}{linkBackMessage(linkStatus, isMspHosted(item.feedUrl ?? ''), showBeta)}
-                      </p>
-                    )}
+                    <LiveStatus id={`catalog-${index}-feedUrl-status`}>
+                      {feedUrlError && (
+                        <p style={{ color: 'var(--error, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
+                          ⚠ This feed's URL (as registered in Podcast Index) has a problem: {feedUrlError} Some apps may fail to fetch it — consider re-hosting the feed at a clean URL and re-submitting.
+                        </p>
+                      )}
+                      {platform && (
+                        <p style={{ color: 'var(--warning)', fontSize: '12px', marginTop: '4px' }}>
+                          ⚠ {platformWarning(platform)}
+                        </p>
+                      )}
+                      {linkStatus === 'checking' && (
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '4px' }}>Checking…</p>
+                      )}
+                      {linkStatus && linkStatus !== 'checking' && (
+                        <p style={{
+                          color: linkStatus.status === 'linked' ? 'var(--text-secondary)' : 'var(--warning)',
+                          fontSize: '12px',
+                          marginTop: '4px'
+                        }}>
+                          {linkStatus.status === 'linked' ? '✓ ' : '⚠ '}{linkBackMessage(linkStatus, isMspHosted(item.feedUrl ?? ''), showBeta)}
+                        </p>
+                      )}
+                    </LiveStatus>
                   </div>
                   <div className="form-group" style={{ width: '140px' }}>
-                    <label className="form-label">Medium<InfoIcon text={PUBLISHER_FIELD_INFO.remoteItemMedium} /></label>
+                    <FieldLabel htmlFor={`catalog-${index}-medium`} info={PUBLISHER_FIELD_INFO.remoteItemMedium}>Medium</FieldLabel>
                     <select
+                      id={`catalog-${index}-medium`}
                       className="form-input"
                       value={item.medium || ''}
                       onChange={e => dispatch({
@@ -783,6 +850,7 @@ export function CatalogFeedsSection({ publisherFeed, dispatch, linkBack }: Catal
             <div className="repeatable-item-actions">
               <button
                 className="btn btn-icon btn-danger"
+                aria-label={`Remove catalog feed ${index + 1}`}
                 onClick={() => dispatch({ type: 'REMOVE_REMOTE_ITEM', payload: index })}
               >
                 &#10005;

@@ -131,9 +131,10 @@ export function revealFeedField(id: string): boolean {
   // Wait a frame so React has rendered the opened sections before scrolling.
   requestAnimationFrame(() => {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const field = target.matches('input, select, textarea, button')
-      ? target
-      : target.querySelector<HTMLElement>('input, select, textarea, button');
+    // Not the help "i" beside the field's name, and not the header of a Section:
+    // both are buttons that stand before the field.
+    const controls = 'input, select, textarea, button:not(.info-icon):not(.section-title)';
+    const field = target.matches(controls) ? target : target.querySelector<HTMLElement>(controls);
     field?.focus({ preventScroll: true });
     target.classList.add(HIGHLIGHT_CLASS);
     window.setTimeout(() => target.classList.remove(HIGHLIGHT_CLASS), HIGHLIGHT_MS);
