@@ -2,7 +2,7 @@
 
 > MSP 2.0 is a free web app at https://musicsideproject.com that builds Podcasting 2.0 RSS feeds for music albums, music videos and publisher (label) catalogs, with Value 4 Value Lightning splits. It is for independent musicians who want to own their feed: they fill in a form, download the XML to host themselves, or host it on MSP. MSP can also submit the feed to the Podcast Index, send a podping, and save or publish the feed to Nostr.
 
-Last updated: 2026-12-17
+Last updated: 2026-12-28
 
 This file follows the llmstxt.org format. The public address is
 `https://musicsideproject.com/llms.txt`. The source code is public:
@@ -15,6 +15,9 @@ or relay that this file names is gone from the code.
 - One editor page at `https://musicsideproject.com/`. There are no album,
   artist, track or playlist pages, and no public catalog or search of the
   feeds people make with MSP.
+- `https://musicsideproject.com/whats-new` shows people what each feed version
+  added and the tags that MSP supports. It needs JavaScript; the same lists are
+  in this file.
 - A feed in progress lives in the person's browser (local storage) until
   they download, host or publish it.
 - To find music made with MSP, use the Podcast Index
@@ -58,6 +61,70 @@ or relay that this file names is gone from the code.
 - Blossom: the default upload server is `https://blossom.primal.net/`; the
   person can name another one.
 
+## Tags that MSP supports
+
+Each feed that MSP saves names its version in `<generator>`, for example
+`MSP 2.0 - Music Side Project Studio (feed format 2)`. A feed from before
+2026-12-18 has no number and counts as version 0. The number goes up
+only when MSP can write a new tag. "Since" is the feed version that first had
+the tag; 1 also stands for everything from before the numbers. "You" is the
+artist. Features that are still being tested are not listed. The same lists
+with more detail:
+https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/feed-versions.md
+
+- `<podcast:guid>` (since 1): The permanent ID of the feed. Apps know the feed by it, also when its address changes.
+- `<podcast:medium>` (since 1): Says what the feed is: music, video or publisher (a catalog of releases).
+- `<podcast:value>` (since 1): Who gets paid over Lightning when a listener sends sats, and the share of each one. A song can have its own split.
+- `<podcast:person>` (since 1): The credits: who played, sang, wrote or produced, with their role, a picture and a link. A song can have its own credits.
+- `<podcast:location>` (since 2): Where you are based or where you made the music, and a place the music is about.
+- `<podcast:funding>` (since 1): A link where fans can support you another way, such as Patreon or Ko-fi.
+- `<podcast:image>` (since 1): More pictures beside the main art, such as a banner or a wide background.
+- `<podcast:transcript>` (since 1): A link to a file with the lyrics, timed so that apps can show them as the song plays.
+- `<podcast:episode>` (since 1): The track number. Music apps play an album in this order.
+- `<podcast:season>` (since 1): Always 1: the songs of one release are one season.
+- `<podcast:publisher>` (since 1): Links the release to the feed of its artist or label.
+- `<podcast:remoteItem>` (since 1): A release in the catalog of an artist or label. The feed has one for each release.
+- `<podcast:txt>` (since 1): Your public Nostr key (npub), so that apps can find you on Nostr.
+- `<podcast:block>` (since 1): Asks every Podcasting 2.0 service not to list the feed.
+- `<itunes:author>` (since 1): The name of the artist, band or label.
+- `<itunes:image>` (since 1): The art. A song with no art of its own shows the art of the release.
+- `<itunes:explicit>` (since 1): Says if the feed or the song has explicit content.
+- `<itunes:duration>` (since 1): How long the song or video is.
+- `<itunes:category>` (since 1): The category in podcast directories: Music. A feed that came with other categories keeps them.
+- `<itunes:keywords>` (since 1): Words that help people find the feed.
+- `<itunes:owner>` (since 1): The name and email address that directories use to reach the owner of the feed.
+- `<itunes:block>` (since 1): Asks podcast directories, such as Apple Podcasts and the Podcast Index, not to list the feed.
+- `<title>` (since 1): The name of the release, the catalog or the song.
+- `<description>` (since 1): A text about the release, the catalog or the song.
+- `<enclosure>` (since 1): The music or video file: its address, type and size. You give the address, and MSP reads the size.
+- `<guid>` (since 1): The permanent ID of the song. Apps know the song by it.
+- `<pubDate>` (since 1): The release date. You can change it on each song.
+- `<lastBuildDate>` (since 1): When the feed was last saved.
+- `<link>` (since 1): Your website.
+- `<language>` (since 1): The language of the feed.
+- `<image>` (since 1): The same art once more, for readers that know only plain RSS.
+- `<generator>` (since 1): Says that MSP made the feed, and which version of the feed it is.
+- `<atom:link>` (since 1): The address of the feed itself, when MSP opened it from that address.
+
+MSP has no field for these tags, but keeps them when it opens a feed that has
+them: `<podcast:locked>`, `<podcast:podroll>`, `<podcast:trailer>`, `<podcast:license>`, `<podcast:liveItem>`, `<podcast:chapters>`, `<podcast:soundbite>`, `<podcast:socialInteract>`, `<podcast:valueTimeSplit>`, `<managingEditor>`, `<webMaster>`, `<content:encoded>`.
+It does the same with almost every other tag that it does not know.
+
+## What each feed version added
+
+- Version 2 (2026-12-20)
+  - New tag `<podcast:location>`: where you are based or where you made the music, and a place the music is about. It can hold the point on the map and the country.
+  - Changes after that, with no new number:
+    - 2026-12-28: The payment that `<podcast:value>` suggests to a listener is 1 sat, the lowest amount, not about 3,333 sats. A feed that still suggests the old amount gets 1 sat the next time MSP saves it.
+    - 2026-12-20: A feed from another tool with extra tags stays readable in strict apps: `<rss>` names the source of each kind of tag.
+    - 2026-12-20: A payee that comes from a Nostr Music album keeps their Lightning address in `<podcast:value>`.
+    - 2026-12-20: A song keeps the payment details of its own payees in `<podcast:value>`, when only those differ from the album.
+    - 2026-12-20: A song keeps its number in `<podcast:episode>` when you remove another song.
+    - 2026-12-20: A new song gets the date of the day you add it, in `<pubDate>`. The track number in `<podcast:episode>` sets the order of an album, not the date.
+- Version 1 (2026-12-18)
+  - `<generator>` now says which version of the feed this is.
+  - The feeds had every tag above that is marked "since 1".
+
 ## Public read paths
 
 These answer a plain GET with no login. All other `/api/` routes serve the
@@ -81,6 +148,9 @@ do not call them.
 ## Guides
 
 - https://github.com/ChadFarrow/MSP-2.0#readme - the full feature list.
+- https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/feed-versions.md
+  - every tag in an MSP feed, who fills it in, and what each feed version
+  added.
 - https://github.com/ChadFarrow/MSP-2.0/blob/master/docs/hosting/cloudflare-r2.md
   - host the feed and the audio files yourself on Cloudflare R2.
 - https://github.com/Podcastindex-org/podcast-namespace - the

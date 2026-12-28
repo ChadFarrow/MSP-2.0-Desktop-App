@@ -1,5 +1,6 @@
 // Test data generator for development mode
 import type { Album, Track, Person, ValueRecipient } from '../types/feed';
+import { DEFAULT_SUGGESTED_AMOUNT } from '../types/feed';
 import { MSP_GENERATOR } from './feedFormat';
 
 /**
@@ -131,7 +132,7 @@ export function generateTestAlbum(): Album {
     value: {
       type: 'lightning',
       method: 'keysend',
-      suggested: '0.000033333',
+      suggested: DEFAULT_SUGGESTED_AMOUNT,
       recipients: testRecipients
     },
     funding: [
