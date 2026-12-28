@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import llmsTxt from '../public/llms.txt?raw';
+import vercel from '../vercel.json?raw';
 
 const SOURCE: Record<string, string> = import.meta.glob(
   ['/src/**/*.{ts,tsx}', '/api/**/*.ts', '!**/*.test.ts', '!**/*.test.tsx'],
@@ -16,6 +17,9 @@ const SOURCE: Record<string, string> = import.meta.glob(
 const API_FILES = Object.keys(SOURCE).filter((p) => p.startsWith('/api/'));
 const PUBLIC_FILES = Object.keys(import.meta.glob('/public/**/*'));
 const ALL_SOURCE = Object.values(SOURCE).join('\n');
+
+/** The pages of the app beside the editor, e.g. `/whats-new`: vercel.json sends them to index.html. */
+const APP_PAGES: string[] = JSON.parse(vercel).rewrites.map((r: { source: string }) => r.source);
 
 const SITE = 'https://musicsideproject.com';
 
@@ -43,7 +47,7 @@ describe('public/llms.txt', () => {
 
   it('names only routes and files that exist', () => {
     for (const path of sitePaths()) {
-      if (path === '/') continue; // the editor page itself (index.html)
+      if (path === '/' || APP_PAGES.includes(path)) continue; // the app itself (index.html)
       if (path.startsWith('/api/')) {
         expect(API_FILES, `llms.txt names ${path}`).toContain(apiFileFor(path));
       } else {

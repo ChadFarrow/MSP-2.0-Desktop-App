@@ -1,6 +1,6 @@
 import type { Album, Track, ValueRecipient, ValueBlock, Person, PersonGroup } from '../types/feed';
 import type { NostrMusicTrackInfo, NostrMusicAlbumGroup, NostrZapSplit, NostrEvent } from '../types/nostr';
-import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack } from '../types/feed';
+import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT } from '../types/feed';
 import { fetchNostrProfile } from './nostrSync';
 import { areValueBlocksStrictEqual } from './comparison';
 import { parseReleasedDate } from './dateUtils';
@@ -102,7 +102,7 @@ function buildValueBlockFromZaps(zaps: NostrZapSplit[], payees: Map<string, Paye
   return {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: zaps.map(zap => ({ ...payees.get(zap.pubkey)!, split: zap.splitPercentage }))
   };
 }

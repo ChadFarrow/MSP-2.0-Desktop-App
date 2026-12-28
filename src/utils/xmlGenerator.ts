@@ -1,6 +1,6 @@
 // MSP 2.0 - XML Generator for Demu RSS Feeds
 import type { Album, Track, Person, ValueBlock, ValueRecipient, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure } from '../types/feed';
-import { DEFAULT_TRANSCRIPT_TYPE } from '../types/feed';
+import { DEFAULT_SUGGESTED_AMOUNT, DEFAULT_TRANSCRIPT_TYPE, LEGACY_SUGGESTED_AMOUNT } from '../types/feed';
 import { formatRFC822Date } from './dateUtils';
 import { publisherParties } from './publisherParties';
 import { MSP_GENERATOR } from './feedFormat';
@@ -277,7 +277,9 @@ const generateValueXml = (value: ValueBlock, level: number): string => {
     `type="${value.type}"`,
     `method="${method}"`
   ];
-  if (value.suggested) attrs.push(`suggested="${escapeXml(value.suggested)}"`);
+  // MSP's own old default becomes the new one, also for a draft stored before the change.
+  const suggested = value.suggested === LEGACY_SUGGESTED_AMOUNT ? DEFAULT_SUGGESTED_AMOUNT : value.suggested;
+  if (suggested) attrs.push(`suggested="${escapeXml(suggested)}"`);
 
   lines.push(`${indent(level)}<podcast:value ${attrs.join(' ')}>`);
   value.recipients.forEach(r => lines.push(generateRecipientXml(r, level + 1)));

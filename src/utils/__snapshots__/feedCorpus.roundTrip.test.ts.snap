@@ -28,7 +28,10 @@ exports[`round trip: behindthesch3m3s-music-pixel-palace.xml > keeps, changes an
 exports[`round trip: doerfelverse-music-no-longer-afraid-single.xml > keeps, changes and drops what the snapshot records 1`] = `
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    "rss/channel/item/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+  ],
   "importedAs": "album",
   "lost": [],
   "sourceMedium": "music",
@@ -165,7 +168,9 @@ exports[`round trip: github-musicl-death-of-the-close-minded-playli.xml > keeps,
 exports[`round trip: headstarts-publisher-james-goulding.xml > keeps, changes and drops what the snapshot records 1`] = `
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+  ],
   "importedAs": "publisher",
   "lost": [],
   "sourceMedium": "publisher",
@@ -252,7 +257,10 @@ exports[`round trip: kolomona-podcast-v4vmusic-live.xml > keeps, changes and dro
 exports[`round trip: musicsideproject-music-b-sides-the-sch3m3s.xml > keeps, changes and drops what the snapshot records 1`] = `
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    "rss/channel/item/podcast:value@suggested (7 of 7): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+  ],
   "importedAs": "album",
   "lost": [],
   "sourceMedium": "music",
@@ -262,7 +270,9 @@ exports[`round trip: musicsideproject-music-b-sides-the-sch3m3s.xml > keeps, cha
 exports[`round trip: musicsideproject-publisher-strange-love.xml > keeps, changes and drops what the snapshot records 1`] = `
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+  ],
   "importedAs": "publisher",
   "lost": [],
   "sourceMedium": "publisher",
@@ -303,7 +313,10 @@ exports[`round trip: namespace-fixture-example.xml > keeps, changes and drops wh
 exports[`round trip: phafe-music-the-singles.xml > keeps, changes and drops what the snapshot records 1`] = `
 {
   "added": [],
-  "changed": [],
+  "changed": [
+    "rss/channel/item/podcast:value@suggested (2 of 2): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+  ],
   "importedAs": "album",
   "lost": [],
   "sourceMedium": "music",

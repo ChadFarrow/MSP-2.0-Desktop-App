@@ -43,7 +43,7 @@ const EXAMPLE_FEED = `<?xml version="1.0" encoding="UTF-8"?>
         <podcast:person group="music" role="vocalist">Demo Singer</podcast:person>
         <podcast:person group="music" role="guitarist">Demo Guitarist</podcast:person>
         <podcast:person group="audio post-production" role="composer">Demo Producer</podcast:person>
-        <podcast:value type="lightning" method="lnaddress" suggested="0.000033333">
+        <podcast:value type="lightning" method="lnaddress" suggested="0.00000001">
             <podcast:valueRecipient name="MSP Demo Band" address="msp@getalby.com" split="95" type="lnaddress" />
             <podcast:valueRecipient name="Podcast Index" address="03ae9f91a0cb8ff43840e3c322c4c61f019d8c1c3cea15a25cfc425ac605e61a4a" split="1" type="node" />
             <podcast:valueRecipient name="MSP" address="podtards@strike.me" split="4" type="lnaddress" />
@@ -65,7 +65,7 @@ const EXAMPLE_FEED = `<?xml version="1.0" encoding="UTF-8"?>
             <podcast:person group="music" role="vocalist">Demo Singer</podcast:person>
             <podcast:person group="music" role="guitarist">Demo Guitarist</podcast:person>
             <podcast:person group="audio post-production" role="composer">Demo Producer</podcast:person>
-            <podcast:value type="lightning" method="lnaddress" suggested="0.000033333">
+            <podcast:value type="lightning" method="lnaddress" suggested="0.00000001">
                 <podcast:valueRecipient name="MSP Demo Band" address="msp@getalby.com" split="95" type="lnaddress" />
                 <podcast:valueRecipient name="Podcast Index" address="03ae9f91a0cb8ff43840e3c322c4c61f019d8c1c3cea15a25cfc425ac605e61a4a" split="1" type="node" />
                 <podcast:valueRecipient name="MSP" address="podtards@strike.me" split="4" type="lnaddress" />
@@ -88,7 +88,7 @@ const EXAMPLE_FEED = `<?xml version="1.0" encoding="UTF-8"?>
             <podcast:person group="music" role="vocalist">Demo Singer</podcast:person>
             <podcast:person group="music" role="guitarist">Demo Guitarist</podcast:person>
             <podcast:person group="audio post-production" role="composer">Demo Producer</podcast:person>
-            <podcast:value type="lightning" method="lnaddress" suggested="0.000033333">
+            <podcast:value type="lightning" method="lnaddress" suggested="0.00000001">
                 <podcast:valueRecipient name="MSP Demo Band" address="msp@getalby.com" split="95" type="lnaddress" />
                 <podcast:valueRecipient name="Podcast Index" address="03ae9f91a0cb8ff43840e3c322c4c61f019d8c1c3cea15a25cfc425ac605e61a4a" split="1" type="node" />
                 <podcast:valueRecipient name="MSP" address="podtards@strike.me" split="4" type="lnaddress" />
@@ -108,7 +108,7 @@ const EXAMPLE_FEED = `<?xml version="1.0" encoding="UTF-8"?>
             <itunes:explicit>false</itunes:explicit>
             <podcast:person group="music" role="vocalist">Demo Singer</podcast:person>
             <podcast:person group="cast" role="guest">Featured Guest Artist</podcast:person>
-            <podcast:value type="lightning" method="lnaddress" suggested="0.000033333">
+            <podcast:value type="lightning" method="lnaddress" suggested="0.00000001">
                 <podcast:valueRecipient name="MSP Demo Band" address="msp@getalby.com" split="47" type="lnaddress" />
                 <podcast:valueRecipient name="Featured Guest Artist" address="guest@getalby.com" split="48" type="lnaddress" />
                 <podcast:valueRecipient name="Podcast Index" address="03ae9f91a0cb8ff43840e3c322c4c61f019d8c1c3cea15a25cfc425ac605e61a4a" split="1" type="node" />
