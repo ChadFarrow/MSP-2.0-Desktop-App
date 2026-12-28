@@ -69,7 +69,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **Vercel builds only `master` and `ui-batch`** (`vercel.json` `git.deploymentEnabled`; Chad, 2026-12-13: Vercel only hosts, tests run here). Every other branch gets no deployment and no Vercel check, because each build bills at least 2 minutes of 4 vCPUs. Keep `"**": false` and the `true` lines. A preview for one branch: add `"<branch>": true` on that branch only. Never `vercel deploy` from a checkout (it uploads untracked files such as a plain `.env`). Undo: delete the `git` block.
 - Version is `0.1.{commit count - 255}`, computed in `vite.config.ts` (`getAutoVersion()`, which unshallows Vercel's clone); shown in the hamburger menu.
 - `vercel.json` couplings: `functions.maxDuration` is 60 s for the boost ingest/rebuild and 130 s for `api/hosted/*.ts` and `api/pubnotify.ts`, which must stay above the post-save podping wait (`HOSTED_FEED_SETTLE_MS`); everything else runs on the default, so adding work to a guarded endpoint may need a `maxDuration`. The `/assets/(.*)` immutable cache is safe only because Vite hashes those names — don't extend it to `public/`. The `msp.podtards.com` redirect excludes `/api/` so feeds keep their in-function 301. A daily cron calls `/api/boosts/rebuild`.
-- `public/llms.txt` is the guide for AI assistants. A change to a public route, a page or link form, a Nostr kind or relay the app uses, or an agent rule updates it in the same PR. `src/llmsTxt.test.ts` fails when a route, kind or relay it names is gone.
+- `public/llms.txt` is the guide for AI assistants. A change to a public route, a page or link form, a Nostr kind or relay the app uses, or an agent rule updates it in the same PR. `src/llmsTxt.test.ts` fails when a route, kind or relay it names is gone. Its tag and version lists are made from data, never by hand: see `docs/claude/feed-updates.md`.
 - Never import `src/assets/msp-logo.png` into a component (1.8 MB, rendered at 40 px; use `/msp-logo-192.png`). Don't delete it either: the fork's own `App.tsx` may still use it.
 
 ## Git and PRs
@@ -133,10 +133,11 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - **State**: React Context + `useReducer`, no Redux. `src/store/feedStore.tsx` (feed state, saved to localStorage per feed type; actions are the `FeedAction` union), `nostrStore.tsx` (`useNostr()`), `themeStore.tsx`, `experimentalStore.tsx` (`useExperimental()`: `showExperimental` is DEV-only; `showBeta` is the production opt-in).
 - `src/types/feed.ts`: `Album`, `Track`, `Person`, `ValueRecipient`, `PublisherFeed`, `RemoteItem`, `FeedType`, the `createEmpty*` factories and the community-support constants.
 - `src/components/`: `Editor/` (album/video), `Editor/PublisherEditor/`, `modals/`, `admin/`, `charts/`. `src/utils/`: XML parse/generate, Nostr, hosting, checks.
+- `src/pages/`: the pages beside the editor (`/whats-new`, `/charts`, `/auth/verify`). There is no router: `App.tsx` reads the path, and each one needs a rewrite in `vercel.json`, or the live site answers 404. The What's New page is made from `src/data/feedTags.ts` and `feedUpdates.ts`; it opens in its own tab, so the editor keeps an unsaved feed.
 - `api/`: Podcast Index (`pisearch`, `pisubmit`, `pubnotify`), podping (`podping`, `podping-verify`), feed fetching (`proxy-feed`, `verify-feed-url`), hosting (`hosted/`), email auth (`auth/`, `account/`), admin (`admin/`), boosts (`boosts/`), Nostr pointer (`feed/[npub]/[guid]`), shared helpers in `api/_utils/`. `api/` cannot import from `src/`, so a few modules are deliberate mirrors (below).
 - TypeScript strict with `noUnusedLocals`/`noUnusedParameters`; ES modules only; target ES2022. Never commit secrets.
 
-**Adding a field:** add it to the type in `src/types/feed.ts` and its `createEmpty*` factory, add an action to `FeedAction` and handle it in the reducer, then the UI. If it comes from or goes to XML, read `docs/claude/xml-round-trip.md` first.
+**Adding a field:** add it to the type in `src/types/feed.ts` and its `createEmpty*` factory, add an action to `FeedAction` and handle it in the reducer, then the UI. If it comes from or goes to XML, read `docs/claude/xml-round-trip.md` first. A new tag also goes into `src/data/feedTags.ts` and gets a new feed version in `src/data/feedUpdates.ts` (only a new tag does), with the lists made again (`npx vitest run src/data/feedTags.test.ts -u`) in the same PR.
 
 ## Rules that span the codebase
 
@@ -176,7 +177,7 @@ No `.env.example`; request values from the team. For a one-off script, `vercel e
 - `docs/claude/hosting-and-indexing.md` — hosted feeds, Podcast Index, podping, domains and redirects, email magic-link ownership.
 - `docs/claude/xml-round-trip.md` — parser/generator rules, tags MSP keeps, Listing (block tags), people (`podcast:person` groups and roles), pinned tracks, alternate versions, enclosure size and the guess mark, `podcast:image`, track order, OP3, the corpus round-trip test.
 - `docs/claude/feed-check.md` — the import health report, Save gate rules and the link check.
-- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a feature an artist should hear about.
+- `docs/claude/feed-updates.md` — the feed format stamp in `<generator>` and the banner that tells a returning artist what is new; read it before you change how MSP writes a feed, or add a tag. Also the rules for the lists of tags and versions in `docs/feed-versions.md`, `public/llms.txt` and the What's New page.
 - `docs/claude/publisher-catalog.md` — publisher feeds, link-back rules, several publishers per album, `<podcast:publisher>` shapes.
 - `docs/claude/save-modal-and-beta.md` — Save modal destinations and the experimental/beta gates.
 - `docs/claude/nostr.md` — event kinds, relays, signer and NIP-46 rules.

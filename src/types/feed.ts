@@ -513,6 +513,16 @@ export const createSupportRecipients = (existing: ValueRecipient[] = []): ValueR
 export const LEGACY_MSP_NODE_PUBKEY =
   '035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc3536e9d8';
 
+// The `suggested` payment of every <podcast:value> that MSP makes: 1 sat, the
+// lowest whole amount. The namespace reads it in bitcoin. No field in MSP sets it.
+// Text, never a number: JavaScript writes the number 0.00000001 as 1e-8.
+// api/example-feed.ts holds a copy.
+export const DEFAULT_SUGGESTED_AMOUNT = '0.00000001';
+
+// What MSP wrote there until 2026-12-28 (about 3,333 sats). No artist chose it, so the
+// generator writes the default above in its place; any other amount stays as it is.
+export const LEGACY_SUGGESTED_AMOUNT = '0.000033333';
+
 // Feeds made before the switch to the sub-wallet pay MSP 2.0 at chadf@getalby.com.
 // Both addresses reach MSP, so that split stays as it is — but it must still count
 // as support, or the editor lists it as the artist's own split and offers to add a
@@ -608,7 +618,7 @@ export const createEmptyAlbum = (): Album => ({
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],
@@ -652,7 +662,7 @@ export const createEmptyVideoAlbum = (): Album => ({
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],
@@ -741,7 +751,7 @@ export const createEmptyPublisherFeed = (): PublisherFeed => ({
   value: {
     type: 'lightning',
     method: 'keysend',
-    suggested: '0.000033333',
+    suggested: DEFAULT_SUGGESTED_AMOUNT,
     recipients: [createEmptyRecipient()]
   },
   funding: [],

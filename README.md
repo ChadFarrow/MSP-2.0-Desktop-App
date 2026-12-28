@@ -6,7 +6,7 @@ A web-based RSS feed editor for creating Podcasting 2.0 compatible music album f
 
 ### Album Mode
 - Create and edit podcast RSS feeds for music albums
-- Podcasting 2.0 namespace support (podcast:person, podcast:value, podcast:funding, etc.)
+- Podcasting 2.0 tags: credits, Lightning splits, funding links, location, lyrics and more. [Every tag MSP supports, and what each feed version added](docs/feed-versions.md)
 - Value 4 Value (V4V) Lightning payment splits
 - Per-track value recipient overrides
 - Funding links for listener support (Patreon, Ko-fi, etc.)

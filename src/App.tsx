@@ -32,6 +32,7 @@ import { Editor } from './components/Editor/Editor';
 import { PublisherEditor } from './components/Editor/PublisherEditor';
 import { AdminPage } from './components/admin/AdminPage';
 import { VerifyMagicLink } from './pages/VerifyMagicLink';
+import { WhatsNewPage } from './pages/WhatsNewPage';
 import { ChartsPage } from './pages/ChartsPage';
 import type { Album, Track } from './types/feed';
 // The 40px header logo. Points at the 192px file in public/ rather than importing
@@ -386,6 +387,17 @@ function AppContent() {
                   >
                     ℹ️ Info
                   </button>
+                  {/* In its own tab, so the editor keeps a feed that is not saved yet.
+                      rel="opener" lets the page close that tab again (WhatsNewPage.tsx). */}
+                  <a
+                    className="dropdown-item"
+                    href="/whats-new"
+                    target="_blank"
+                    rel="opener"
+                    onClick={() => setShowDropdown(false)}
+                  >
+                    ✨ What's New
+                  </a>
                   <a
                     className="dropdown-item"
                     href={TUTORIAL_VIDEO_URL}
@@ -615,11 +627,20 @@ function App() {
   const isAdminRoute = window.location.pathname === '/admin';
   const isChartsRoute = window.location.pathname === '/charts';
   const isVerifyRoute = window.location.pathname === '/auth/verify';
+  const isWhatsNewRoute = window.location.pathname === '/whats-new';
 
   if (isVerifyRoute) {
     return (
       <ThemeProvider>
         <VerifyMagicLink />
+      </ThemeProvider>
+    );
+  }
+
+  if (isWhatsNewRoute) {
+    return (
+      <ThemeProvider>
+        <WhatsNewPage />
       </ThemeProvider>
     );
   }

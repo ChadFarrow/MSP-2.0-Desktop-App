@@ -23,6 +23,7 @@ const update = (over: Partial<FeedUpdate> & Pick<FeedUpdate, 'version'>): FeedUp
   feedTypes: ['album', 'video', 'publisher'],
   title: `Change ${over.version}`,
   what: 'Do the thing.',
+  inFeed: ['<podcast:thing> is new.'],
   target: 'some-field',
   ...over,
 });
