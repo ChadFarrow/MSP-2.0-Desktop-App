@@ -3,12 +3,15 @@ import type { PublisherReference } from '../../types/feed';
 import { getFeedUrlError, normalizeFeedUrl } from '../../utils/urlValidation';
 import { isUsableParty, samePublisher, urlKey } from '../../utils/publisherParties';
 import { lookupPublisherFeed } from '../../utils/publisherLookup';
+import { findPublisherFeed } from '../../utils/publisherFind';
+import type { PublisherFind } from '../../utils/publisherFind';
 import { withRole } from '../../utils/publisherRole';
 import { BetaTag } from '../BetaTag';
 import { FieldLabel } from '../FieldLabel';
 import { LiveStatus } from '../LiveStatus';
 import { FIELD_INFO } from '../../data/fieldInfo';
 import { RolePicker } from '../RolePicker';
+import { PublisherGuidPart } from './PublisherGuidPart';
 
 type LookupState = { loading: boolean; error: string | null; title: string | null };
 
@@ -23,6 +26,9 @@ const note = (color: string) => ({ color, fontSize: '12px', marginTop: '6px', ma
  * album already names other publishers, and only `canAdd` shows the way to add
  * one. An existing party stays editable either way, because MSP still writes it.
  *
+ * `handGuid` (beta on) also reads the GUID from the feed itself, and shows it as
+ * a field, for a feed that Podcast Index does not have (PublisherGuidPart).
+ *
  * A lookup answers after a network round trip, so its result is set by URL
  * (`onGuidFound` → SET_PUBLISHER_GUID) and its status is kept by URL too: a row
  * that was edited, moved by "Make primary" or removed meanwhile is never
@@ -33,6 +39,7 @@ export function AdditionalPublishers({
   parties,
   canAdd,
   showRoles,
+  handGuid,
   onChange,
   onMakePrimary,
   onGuidFound,
@@ -41,11 +48,13 @@ export function AdditionalPublishers({
   parties: PublisherReference[];
   canAdd: boolean;
   showRoles: boolean;
+  handGuid: boolean;
   onChange: (parties: PublisherReference[]) => void;
   onMakePrimary: (index: number) => void;
   onGuidFound: (feedUrl: string, feedGuid: string) => void;
 }) {
   const [lookups, setLookups] = useState<Record<string, LookupState>>({});
+  const [finds, setFinds] = useState<Record<string, PublisherFind>>({});
 
   const update = (index: number, party: PublisherReference) => {
     onChange(parties.map((existing, i) => (i === index ? party : existing)));
@@ -64,6 +73,16 @@ export function AdditionalPublishers({
     }));
   };
 
+  // Fills in a GUID that is missing. One that the release states is never replaced
+  // here (`onlyMissing` in the Editor): PublisherGuidPart offers the other one.
+  const find = async (feedUrl: string) => {
+    const key = urlKey(feedUrl);
+    setFinds(prev => ({ ...prev, [key]: { status: 'loading' } }));
+    const result = await findPublisherFeed(feedUrl);
+    if (result.status === 'found') onGuidFound(feedUrl, result.feed.feedGuid);
+    setFinds(prev => ({ ...prev, [key]: result }));
+  };
+
   const primaryUsable = isUsableParty(primary);
 
   return (
@@ -76,7 +95,9 @@ export function AdditionalPublishers({
       )}
       {parties.map((party, index) => {
         const feedUrl = normalizeFeedUrl(party.feedUrl || '');
-        const state = feedUrl ? lookups[urlKey(feedUrl)] : undefined;
+        const state = feedUrl && !handGuid ? lookups[urlKey(feedUrl)] : undefined;
+        const found = feedUrl ? finds[urlKey(feedUrl)] : undefined;
+        const loading = handGuid ? found?.status === 'loading' : state?.loading;
         const urlError = getFeedUrlError(feedUrl);
         // PR #793: one entry per party. The same feed twice looks like two.
         const others = [...(primaryUsable ? [primary] : []), ...parties.filter((_, i) => i !== index)];
@@ -99,11 +120,11 @@ export function AdditionalPublishers({
               />
               <button
                 className="btn btn-secondary"
-                onClick={() => lookup(feedUrl)}
-                disabled={!feedUrl || !!urlError || state?.loading}
+                onClick={() => (handGuid ? find(feedUrl) : lookup(feedUrl))}
+                disabled={!feedUrl || !!urlError || loading}
                 style={{ fontSize: '12px', padding: '6px 12px', whiteSpace: 'nowrap' }}
               >
-                {state?.loading ? 'Looking up...' : 'Look up'}
+                {loading ? 'Looking up...' : 'Look up'}
               </button>
               <button
                 className="btn btn-secondary"
@@ -131,7 +152,7 @@ export function AdditionalPublishers({
               )}
               {urlError && <p style={note('var(--error, #ef4444)')}>⚠ {urlError}</p>}
               {state?.error && <p style={note('var(--warning-color, #f59e0b)')}>⚠ {state.error}</p>}
-              {party.feedGuid ? (
+              {!handGuid && (party.feedGuid ? (
                 <p style={note('var(--success)')}>
                   ✓ {state?.title ? `Found: ${state.title}` : `GUID ${party.feedGuid}`}
                 </p>
@@ -141,8 +162,18 @@ export function AdditionalPublishers({
                     Look up the feed to fill in its GUID. Apps need the GUID to confirm the link.
                   </p>
                 )
-              )}
+              ))}
             </LiveStatus>
+            {handGuid && (
+              <PublisherGuidPart
+                key={urlKey(feedUrl)}
+                party={party}
+                find={found}
+                name={`Other publisher ${index + 1} feed GUID`}
+                inBetaField
+                onGuid={feedGuid => update(index, { ...party, feedGuid })}
+              />
+            )}
             {(showRoles || party.rel) && (
               <div style={{ marginTop: '8px' }}>
                 <RolePicker rel={party.rel} info={FIELD_INFO.publisherRole} inBetaField onChange={rel => update(index, withRole(party, rel))} />

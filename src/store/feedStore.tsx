@@ -44,7 +44,7 @@ export type FeedAction =
   // A duration or size lookup that lands late: by track id and URL, never by index (see withEnclosureMeasured).
   | { type: 'SET_TRACK_MEASURED'; payload: { trackId: string; url: string } & MeasuredEnclosure }
   // A Podcast Index lookup that lands late: by URL, never by position (see withPartyGuid).
-  | { type: 'SET_PUBLISHER_GUID'; payload: { feedUrl: string; feedGuid: string } }
+  | { type: 'SET_PUBLISHER_GUID'; payload: { feedUrl: string; feedGuid: string; onlyMissing?: boolean } }
   // A size or height lookup that lands late: by id, never by index (see withMeasured).
   | { type: 'SET_ALTERNATE_ENCLOSURE_MEASURED'; payload: { trackId: string; versionId: string; url: string; field: MeasuredField; value: string } }
   | { type: 'REMOVE_TRACK'; payload: number }
@@ -423,7 +423,8 @@ export function feedReducer(state: FeedState, action: FeedAction): FeedState {
       // have edited, moved or removed that publisher since. Unchanged state when
       // no publisher is at that URL any more, and every other field (rel, the
       // other parties) is kept.
-      const fields = withPartyGuid(activeAlbum, action.payload.feedUrl, action.payload.feedGuid);
+      const { feedUrl, feedGuid, onlyMissing } = action.payload;
+      const fields = withPartyGuid(activeAlbum, feedUrl, feedGuid, onlyMissing);
       if (!fields) return state;
       return updateActiveFeed(state, { ...activeAlbum, ...fields });
     }

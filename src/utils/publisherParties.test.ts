@@ -144,6 +144,15 @@ describe('withPartyGuid', () => {
     expect(withPartyGuid({ publisher: party('a') }, 'https://example.com/a.xml', 'a')).toBeNull();
     expect(withPartyGuid({ publisher: party('a') }, '', 'a')).toBeNull();
   });
+
+  it('with onlyMissing, fills in a missing GUID and never replaces a stated one', () => {
+    const url = 'https://example.com/a.xml';
+    const stated = { feedGuid: 'typed', feedUrl: url };
+    expect(withPartyGuid({ publisher: stated }, url, 'a', true)).toBeNull();
+    expect(withPartyGuid({ publisher: { feedGuid: ' ', feedUrl: url }, additionalPublishers: [stated] }, url, 'a', true))
+      .toEqual({ publisher: party('a'), additionalPublishers: [stated] });
+    expect(withPartyGuid({ publisher: stated }, url, 'a')?.publisher).toEqual(party('a'));
+  });
 });
 
 describe('several parties in <podcast:publisher>', () => {

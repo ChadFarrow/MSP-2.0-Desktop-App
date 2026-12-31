@@ -1173,9 +1173,9 @@ const looksLikeFeed = (xml: string): boolean =>
  * feeds don't. Its failure is not evidence about the feed — a CORS rejection is
  * a bare TypeError — so it never produces the user-facing error.
  */
-async function fetchDirect(url: string): Promise<string | null> {
+async function fetchDirect(url: string, signal?: AbortSignal): Promise<string | null> {
   try {
-    const response = await fetch(url, { headers: { Accept: FETCH_ACCEPT } });
+    const response = await fetch(url, { headers: { Accept: FETCH_ACCEPT }, signal });
     if (!response.ok) return null;
     const content = await response.text();
     return looksLikeFeed(content) ? content : null;
@@ -1220,13 +1220,19 @@ async function fetchViaProxy(url: string): Promise<string> {
  * corsproxy.io requires an API key so that entry always failed, and allorigins
  * wraps the body in JSON that was unwrapped heuristically, which could mangle a
  * feed. Our own proxy no longer has a domain allowlist, so they cover nothing.
+ *
+ * `signal` stops the direct attempt, whose host can send without end, and the proxy
+ * is then not asked. The proxy itself has a size and a time limit.
  */
-export const fetchFeedFromUrl = async (url: string): Promise<string> => {
+export const fetchFeedFromUrl = async (url: string, signal?: AbortSignal): Promise<string> => {
   // MSP-hosted feeds go through the proxy first: on a preview deploy the app and
   // the canonical hosted URL are different origins, so direct always CORS-fails.
   if (isMspUrl(url)) return fetchViaProxy(url);
 
-  return (await fetchDirect(url)) ?? (await fetchViaProxy(url));
+  const direct = await fetchDirect(url, signal);
+  if (direct !== null) return direct;
+  if (signal?.aborted) throw new FeedFetchError(CODE_MESSAGES.timeout, 'timeout');
+  return fetchViaProxy(url);
 };
 
 // Detect if XML is a video feed based on medium tag

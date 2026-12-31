@@ -34,7 +34,7 @@ Read this before adding or changing a Save destination or Import source, or anyt
 ## Beta: the production opt-in
 
 - Editor features that users should try go behind `showBeta` (same store, localStorage `msp-show-beta`, default off, not DEV-gated), toggled by "Show Beta Features" in the hamburger menu.
-- The beta features are the `BETA_FEATURES` array in `src/components/BetaBanner.tsx`: "This publisher is", "Other publishers", "Alternate Versions", "Recommended first listen". A new `showBeta` gate needs an entry there, with `name` equal to the field label, or the banner under the header lists less than is switched on.
+- The beta features are the `BETA_FEATURES` array in `src/components/BetaBanner.tsx`: "Feed GUID", "This publisher is", "Other publishers", "Alternate Versions", "Recommended first listen". A new `showBeta` gate needs an entry there, with `name` equal to the field label, or the banner under the header lists less than is switched on.
 - A beta field puts `<BetaTag />` in its label and the `beta-field` class on its wrapper (`src/components/BetaTag.tsx`, `BetaTag.css`). The highlight shows wherever the field shows, beta off included.
 - With beta off, hide the way to add one, never data the feed already has: the generator still writes it and the Feed check still reports it, so hiding it leaves a reported problem with no field to fix it in. Pattern: render on `showBeta || <feed has it>`, and pass `canAdd={showBeta}`.
 - Layout traps:
