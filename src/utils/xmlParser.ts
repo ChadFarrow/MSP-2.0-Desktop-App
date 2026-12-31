@@ -103,6 +103,10 @@ const KNOWN_ITEM_KEYS = new Set([
   'podcast:alternateEnclosure'
 ]);
 
+// The library makes every line end \n before it decodes, so one written as a code
+// (&#13;&#10;) came out as \r\n and changed again on the next read.
+const plainLineEnds = (value: string): string => value.replace(/\r\n?/g, '\n');
+
 /**
  * The one parser configuration every feed read uses. Exported so the import-time
  * inspector (feedInspect.ts) sees exactly the tree the importer does.
@@ -114,6 +118,10 @@ const KNOWN_ITEM_KEYS = new Set([
  * as `12345` (a different payment target), `5e10` as `50000000000`, a 23-digit
  * id rounded to `1.2345678901234568e+22`. Modelled fields all go through
  * getText/getAttr and parseInt, which read strings the same way.
+ *
+ * `htmlEntities` is also the library's switch for character codes. With it off,
+ * `&#39;` stayed as text and a save wrote `&amp;#39;`: "It&#39;s" on screen, and a
+ * dead link where the code stood in an address (`/Dave&#39;s Not Here/1.mp3`).
  */
 export const createFeedXmlParser = (): XMLParser => new XMLParser({
   ignoreAttributes: false,
@@ -121,7 +129,10 @@ export const createFeedXmlParser = (): XMLParser => new XMLParser({
   textNodeName: '#text',
   parseAttributeValue: false,
   parseTagValue: false,
-  trimValues: true
+  trimValues: true,
+  htmlEntities: true,
+  tagValueProcessor: (_name, value) => plainLineEnds(value),
+  attributeValueProcessor: (_name, value) => plainLineEnds(value)
 });
 
 // Parse XML string to Album object
@@ -299,10 +310,10 @@ export const parseRssFeed = (xmlString: string): Album => {
 // Helper to get text content
 function getText(node: unknown): string {
   if (node === null || node === undefined) return '';
-  if (typeof node === 'string') return node;
+  if (typeof node === 'string') return node.trim();
   if (typeof node === 'number') return String(node);
   if (typeof node === 'object' && node !== null) {
-    if ('#text' in node) return String((node as Record<string, unknown>)['#text']);
+    if ('#text' in node) return String((node as Record<string, unknown>)['#text']).trim();
   }
   return '';
 }
@@ -312,7 +323,7 @@ function getAttr(node: unknown, attr: string): string {
   if (node === null || node === undefined) return '';
   if (typeof node === 'object' && node !== null) {
     const key = `@_${attr}`;
-    if (key in node) return String((node as Record<string, unknown>)[key]);
+    if (key in node) return String((node as Record<string, unknown>)[key]).trim();
   }
   return '';
 }
