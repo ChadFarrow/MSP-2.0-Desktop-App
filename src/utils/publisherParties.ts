@@ -95,14 +95,18 @@ export function linkPublisher(album: PublisherFields, party: PublisherReference)
  * `feedUrl`, or null when that changes nothing (no party is at that URL any
  * more, or it already has that GUID). A Podcast Index lookup answers seconds
  * after it starts, so it names its party by URL, never by position: the user
- * may have edited, moved or removed it meanwhile.
+ * may have edited, moved or removed it meanwhile. With `onlyMissing`, a party that
+ * states a GUID keeps it, also one that was typed while the lookup ran.
  */
-export function withPartyGuid(album: PublisherFields, feedUrl: string, feedGuid: string): PublisherFields | null {
+export function withPartyGuid(
+  album: PublisherFields, feedUrl: string, feedGuid: string, onlyMissing = false
+): PublisherFields | null {
   const url = urlKey(feedUrl);
   if (!url) return null;
   let changed = false;
   const set = (party: PublisherReference): PublisherReference => {
     if (urlKey(party.feedUrl) !== url || party.feedGuid === feedGuid) return party;
+    if (onlyMissing && party.feedGuid?.trim()) return party;
     changed = true;
     return { ...party, feedGuid };
   };

@@ -1,0 +1,15 @@
+/* A phone's field is a few characters too narrow for a GUID, and the end that it
+   cuts is what tells two GUIDs apart. The whole one stands under it there. */
+.publisher-guid-whole {
+  display: none;
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .publisher-guid-whole {
+    display: block;
+  }
+}

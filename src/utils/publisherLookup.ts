@@ -1,9 +1,10 @@
+import { apiFetch } from './api';
 import { urlKey } from './publisherParties';
 
 // The Podcast Index lookup behind every publisher Feed URL field in the album
-// editor: the primary publisher and each other publisher. It is its own module
-// because it calls /api, which the Desktop App rewrites to apiFetch(): keeping
-// the call here keeps publisherParties.ts and the components free of it.
+// editor: the primary publisher and each other publisher. With beta on, the
+// editor asks through publisherFind.ts, which goes on when Podcast Index does
+// not have the feed.
 
 export interface PublisherFeedMatch {
   feedGuid: string;
@@ -17,6 +18,9 @@ export type PublisherLookupResult =
 
 /** The error the editor answers with its "Submit to Podcast Index" button. */
 export const PUBLISHER_NOT_FOUND = 'Feed not found in Podcast Index';
+
+/** No answer that could be read: the network, or MSP itself. */
+export const LOOKUP_FAILED = 'Failed to lookup feed';
 
 interface PiFeed {
   podcastGuid?: string;
@@ -45,7 +49,7 @@ export function pickFeedForUrl(feeds: PiFeed[], feedUrl: string): PiFeed | undef
 /** Look up the publisher feed at `feedUrl` in Podcast Index. Never throws. */
 export async function lookupPublisherFeed(feedUrl: string, signal?: AbortSignal): Promise<PublisherLookupResult> {
   try {
-    const response = await fetch(`/api/pisearch?q=${encodeURIComponent(feedUrl)}`, { signal });
+    const response = await apiFetch(`/api/pisearch?q=${encodeURIComponent(feedUrl)}`, { signal });
     const data = await response.json();
     if (!response.ok) return { ok: false, error: data.error || 'Feed not found' };
 
@@ -53,6 +57,6 @@ export async function lookupPublisherFeed(feedUrl: string, signal?: AbortSignal)
     if (!feed?.podcastGuid) return { ok: false, error: PUBLISHER_NOT_FOUND };
     return { ok: true, feed: { feedGuid: feed.podcastGuid, title: feed.title || null, image: feed.image || null } };
   } catch {
-    return { ok: false, error: 'Failed to lookup feed' };
+    return { ok: false, error: LOOKUP_FAILED };
   }
 }

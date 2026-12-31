@@ -52,7 +52,7 @@ export const FIELD_INFO = {
   fundingText: "Call-to-action text (max 128 characters). E.g., 'Support the show!' or 'Become a member!'",
 
   // Publisher Reference
-  publisherGuid: "The GUID of your publisher feed. This links your album to a parent publisher feed that aggregates multiple releases.",
+  publisherGuid: "The GUID of the publisher feed (its <podcast:guid>). Apps use it to confirm that the release and the publisher name each other. MSP fills it in when Podcast Index has the feed, or when MSP can read the feed. If not, copy it from the publisher feed. Beta feature.",
   publisherUrl: "URL to your publisher feed. Links this release to the publisher's catalog.",
   publisherRole: 'What this publisher is to this release. Several roles can be on, for example Artist and Producer. For a role not in the list, type it and choose Add role. MSP writes them as rel on the publisher reference. The publisher feed should list this release with the same roles, so the two feeds agree: when both state roles and they differ, apps ignore the link. With none on, MSP writes nothing. rel is proposed in podcast-namespace PR #793. Beta feature.',
   otherPublishers: 'Other publisher feeds that also take part in this release, for example the label when the publisher above is the artist. Each one must list this release in its own feed for apps to confirm it. Several publishers are proposed in podcast-namespace PR #793; an app that reads only one publisher shows the first. Name each publisher once: one publisher with two roles keeps one entry. Beta feature.',
