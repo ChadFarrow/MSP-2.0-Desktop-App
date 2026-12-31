@@ -118,6 +118,7 @@ const inventoryParser = new XMLParser({
   parseTagValue: false,
   parseAttributeValue: false,
   trimValues: true,
+  htmlEntities: true, // &#39; and the character itself are the same value
 });
 
 interface Inventory {
