@@ -28,6 +28,7 @@ import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../util
 import { extractErrorMessage } from '../../utils/errorHandling';
 import { hasSigner } from '../../utils/nostrSigner';
 import { useNostr } from '../../store/nostrStore';
+import { createAutoClose } from './autoClose';
 import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
 import { apiFetch, isTauri } from '../../utils/api';
@@ -179,6 +180,12 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       setPodpingUrl(hostedUrl ?? stableUrl ?? '');
     }
   }, [mode, hostedUrl, stableUrl, podpingUrl]);
+
+  const [autoClose] = useState(createAutoClose);
+  useEffect(() => {
+    autoClose.open();
+    return () => autoClose.end();
+  }, [autoClose]);
 
   // Generate token when selecting hosted mode for a new feed
   useEffect(() => {
@@ -374,7 +381,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // Helper to show success and auto-close
     const showSuccessAndClose = (text: string, delay = 1500) => {
       setMessage({ type: 'success', text });
-      setTimeout(() => onClose(), delay);
+      autoClose.start(onClose, delay);
     };
 
     try {

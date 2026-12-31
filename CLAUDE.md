@@ -308,6 +308,8 @@ Tests: `SaveModal.hosted.test.tsx`.
 
 Tests: `SaveModal.hosted.test.tsx`.
 
+**The end of the Save dialog's close timer is a port (MSP-2.0#264).** `autoClose.ts` and its test are web's files, byte-identical; its use is in this fork's `SaveModal.tsx`. The timer ends with its dialog, so it never closes the next one. Tests: `autoClose.test.ts`, `App.localFiles.test.tsx`.
+
 **The imported file name is a port (MSP-2.0#223).** A proposed download name comes from `src/utils/downloadName.ts`: from a title it is lower case, and a feed imported from a file or URL keeps that file's exact name (`sourceFileName`), because its owner uploads the download over the old file. The field stays in this app: never in the XML, a hosted feed or a Nostr event. Sync #136 kept this fork's `App.tsx` and `feedStore.tsx`, so every caller read the name and nothing set it. `handleImport` sets it now, and hands over to `openFeed`, which the sidebar uses too. Not ported: the `RENEW_GUIDS` hunk, because this fork's store has no `RENEW_GUIDS` and nothing here mounts `TrackGuidField` or `NewFeedGuidModal` (MSP-2.0#200). Port both together.
 
 **Other silent drops from that sync (#77, MSP-2.0#155–#157), not yet ported:**
