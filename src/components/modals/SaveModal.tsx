@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { generateRssFeed, generatePublisherRssFeed, downloadXml, copyToClipboard } from '../../utils/xmlGenerator';
+import { generateRssFeed, generatePublisherRssFeed, downloadXml } from '../../utils/xmlGenerator';
 import { REUPLOAD_NOTE, feedFileName } from '../../utils/downloadName';
 import { saveFeedToNostr, publishNostrMusicTracks, deleteNostrMusicTracks } from '../../utils/nostrSync';
 import { uploadFeedToBlossom } from '../../utils/blossom';
@@ -28,7 +28,8 @@ import { saveFeedLocal, hasLocalStorage, type OpenedLocalFeed } from '../../util
 import { extractErrorMessage } from '../../utils/errorHandling';
 import { hasSigner } from '../../utils/nostrSigner';
 import { useNostr } from '../../store/nostrStore';
-import { createAutoClose } from './autoClose';
+import { copyMessage } from './copyMessage';
+import { createDialogSteps } from './dialogSteps';
 import { OldUrlNotice, UnlinkQuestion } from './HostedFeedNotices';
 import { ModalWrapper } from './ModalWrapper';
 import { apiFetch, isTauri } from '../../utils/api';
@@ -181,11 +182,16 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     }
   }, [mode, hostedUrl, stableUrl, podpingUrl]);
 
-  const [autoClose] = useState(createAutoClose);
+  const [steps] = useState(createDialogSteps);
   useEffect(() => {
-    autoClose.open();
-    return () => autoClose.end();
-  }, [autoClose]);
+    steps.open();
+    return () => steps.end();
+  }, [steps]);
+  // The person does something else: a link or an import that still loads is dropped.
+  const goOn = () => {
+    setRestoreLoading(false);
+    return steps.begin();
+  };
 
   // Generate token when selecting hosted mode for a new feed
   useEffect(() => {
@@ -241,11 +247,13 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       return;
     }
 
+    const step = goOn();
     setRestoreLoading(true);
     setMessage(null);
 
     try {
       const newInfo = await linkHostedFeed(restoreFeedId, restoreToken.trim(), currentFeedGuid);
+      if (!steps.isCurrent(step)) return;
       saveHostedFeedInfo(currentFeedGuid, newInfo);
       if (newInfo.feedId === currentFeedGuid) setHostedInfo(newInfo);
       else setLegacyHostedInfo(newInfo);
@@ -261,9 +269,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       setRestoreToken('');
       setMessage({ type: 'success', text: 'Credentials linked. The feed on MSP is unchanged: upload to send what is in the editor.' });
     } catch (err) {
-      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Invalid credentials' });
+      if (steps.isCurrent(step)) setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Invalid credentials' });
     } finally {
-      setRestoreLoading(false);
+      if (steps.isCurrent(step)) setRestoreLoading(false);
     }
   };
 
@@ -279,6 +287,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       return;
     }
 
+    const step = goOn();
     setRestoreLoading(true);
     setMessage(null);
 
@@ -290,6 +299,8 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         throw new Error('Feed not found');
       }
       const xml = await response.text();
+      // The person closed the dialog or went on: what is in the editor stays.
+      if (!steps.isCurrent(step)) return;
 
       // Verify the token works by doing a test (we'll update after import)
       // For now just save the credentials - they'll be validated on next save
@@ -313,9 +324,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
       onClose();
       setMessage({ type: 'success', text: 'Feed imported! Save to verify your token.' });
     } catch (err) {
-      setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to import feed' });
+      if (steps.isCurrent(step)) setMessage({ type: 'error', text: err instanceof Error ? err.message : 'Failed to import feed' });
     } finally {
-      setRestoreLoading(false);
+      if (steps.isCurrent(step)) setRestoreLoading(false);
     }
   };
 
@@ -355,6 +366,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
   };
 
   const handleSave = async () => {
+    const step = goOn();
     setLoading(true);
     setMessage(null);
     setAskUnlink(false);
@@ -381,7 +393,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     // Helper to show success and auto-close
     const showSuccessAndClose = (text: string, delay = 1500) => {
       setMessage({ type: 'success', text });
-      autoClose.start(onClose, delay);
+      steps.closeAfter(step, onClose, delay);
     };
 
     try {
@@ -432,8 +444,9 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         }
         case 'clipboard': {
           const xmlContent = generateCurrentFeedXml();
-          await copyToClipboard(xmlContent);
-          showSuccessAndClose('Copied to clipboard');
+          const copied = await copyMessage(xmlContent, 'Copied to clipboard');
+          if (copied.type === 'success') showSuccessAndClose(copied.text);
+          else setMessage(copied);
           break;
         }
         case 'nostr': {
@@ -705,6 +718,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
     const confirmed = confirm('Delete all published Nostr Music events for this album? This cannot be undone.');
     if (!confirmed) return;
 
+    goOn();
     setUnpublishingNostrMusic(true);
     setMessage(null);
 
@@ -799,7 +813,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
         isOpen={true}
         onClose={handleClose}
         title="Save Feed"
-        titleAction={<HelpButton label="Show save type descriptions" onClick={() => setShowHelp(true)} />}
+        titleAction={<HelpButton label="Show save type descriptions" onClick={() => { steps.keepOpen(); setShowHelp(true); }} />}
         footer={
           <>
             <button className="btn btn-secondary" onClick={handleClose}>Cancel</button>
@@ -829,7 +843,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
           </>
         }
       >
-          <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={setMode} />
+          <SaveDestinationSelect options={visibleDestinations} value={mode} onChange={(next) => { goOn(); setMode(next); }} />
 
           <div className="nostr-album-preview">
             {isPublisherMode && publisherFeed ? (
@@ -979,10 +993,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   </p>
                   <button
                     className="btn btn-primary"
-                    onClick={() => {
-                      navigator.clipboard.writeText(stableUrl);
-                      setMessage({ type: 'success', text: 'Stable URL copied to clipboard' });
-                    }}
+                    onClick={() => copyMessage(stableUrl, 'Stable URL copied to clipboard').then(setMessage)}
                   >
                     Copy Stable URL
                   </button>
@@ -1055,10 +1066,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
                     <button
                       className="btn btn-secondary"
-                      onClick={() => {
-                        navigator.clipboard.writeText(pendingToken);
-                        setMessage({ type: 'success', text: 'Token copied to clipboard' });
-                      }}
+                      onClick={() => copyMessage(pendingToken, 'Token copied to clipboard').then(setMessage)}
                     >
                       Copy Token
                     </button>
@@ -1144,10 +1152,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       className="btn btn-primary"
-                      onClick={() => {
-                        navigator.clipboard.writeText(hostedUrl);
-                        setMessage({ type: 'success', text: 'Feed URL copied to clipboard' });
-                      }}
+                      onClick={() => copyMessage(hostedUrl, 'Feed URL copied to clipboard').then(setMessage)}
                     >
                       Copy URL
                     </button>
@@ -1282,6 +1287,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                                 const feedId = json.feedId || json.feed_id || json.msp_hosted_feed_backup?.feed_id;
                                 const token = json.editToken || json.edit_token || json.msp_hosted_feed_backup?.edit_token;
                                 if (feedId && token) {
+                                  goOn();
                                   setRestoreFeedId(feedId);
                                   setRestoreToken(token);
                                   setMessage({ type: 'success', text: 'Backup file loaded! Click "Link Credentials" to restore.' });
@@ -1314,7 +1320,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                         id="save-feed-id"
                         type="text"
                         value={restoreFeedId}
-                        onChange={(e) => setRestoreFeedId(e.target.value)}
+                        onChange={(e) => { goOn(); setRestoreFeedId(e.target.value); }}
                         placeholder="e.g. 95761582-a064-4430-8192-4571d8d3715b"
                         style={{
                           width: '100%',
@@ -1337,7 +1343,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                         autoComplete="off"
                         spellCheck={false}
                         value={restoreToken}
-                        onChange={(e) => setRestoreToken(e.target.value)}
+                        onChange={(e) => { goOn(); setRestoreToken(e.target.value); }}
                         placeholder="Your saved edit token"
                         style={{
                           width: '100%',
@@ -1372,6 +1378,7 @@ export function SaveModal({ onClose, album, publisherFeed, feedType = 'album', i
                           className="btn btn-secondary"
                           style={{ fontSize: '0.75rem', padding: '6px 12px' }}
                           onClick={() => {
+                            goOn();
                             setShowRestore(false);
                             setRestoreFeedId('');
                             setRestoreToken('');
