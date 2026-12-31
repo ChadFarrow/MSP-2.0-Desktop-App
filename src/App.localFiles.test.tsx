@@ -115,6 +115,16 @@ async function newAlbum() {
 }
 
 describe('the file name of a feed in the desktop app', () => {
+  it('leaves a Save dialog open that was opened right after a save', async () => {
+    render(<App />);
+    await importFile('one.xml', albumXml('One', '11111111-2222-4333-8444-555555555551'));
+    await saveToComputer();
+    toolbar('Save');
+    await screen.findByRole('dialog');
+    await act(() => new Promise(done => setTimeout(done, 1600)));
+    expect(screen.queryByRole('dialog')).toBeInTheDocument();
+  });
+
   it('stays through a new title, a save, a reopen and a download', async () => {
     render(<App />);
     await importFile('My Feed.xml', albumXml('One', 'a'));
