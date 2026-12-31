@@ -6,6 +6,11 @@ import './BetaBanner.css';
 // The names match the field labels, which carry a <BetaTag /> in the editor.
 const BETA_FEATURES = [
   {
+    name: 'Feed GUID',
+    where: 'album publishers',
+    what: 'names a publisher feed that is not in Podcast Index',
+  },
+  {
     name: 'This publisher is',
     where: 'album publishers and publisher catalog feeds',
     what: 'states what a publisher is to the album, such as its artist or label',

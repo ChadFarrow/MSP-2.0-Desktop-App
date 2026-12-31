@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useFeed } from '../../store/feedStore';
 import { useNostr } from '../../store/nostrStore';
 import { useExperimental } from '../../store/experimentalStore';
@@ -15,7 +15,9 @@ import { trackGuidMatches } from '../../utils/knownFeeds';
 import { freshTrackGuids } from '../../utils/regenerateGuids';
 import { verifyFeedUrl, isGuardRefusal, FORCED_SUBMIT_NOTE } from '../../utils/verifyFeedUrl';
 import { lookupPublisherFeed, PUBLISHER_NOT_FOUND } from '../../utils/publisherLookup';
-import { isUsableParty } from '../../utils/publisherParties';
+import { findPublisherFeed } from '../../utils/publisherFind';
+import type { PublisherFind } from '../../utils/publisherFind';
+import { isUsableParty, urlKey } from '../../utils/publisherParties';
 import { withRole } from '../../utils/publisherRole';
 import { BetaTag } from '../BetaTag';
 import { FieldLabel } from '../FieldLabel';
@@ -32,6 +34,7 @@ import { PodcastImagesList } from '../PodcastImagesList';
 import { LocationFields } from '../LocationFields';
 import { AlternateEnclosuresList } from '../AlternateEnclosuresList';
 import { AdditionalPublishers } from './AdditionalPublishers';
+import { PublisherGuidPart } from './PublisherGuidPart';
 import { RolePicker } from '../RolePicker';
 import { showsAlternateVersions } from '../../utils/alternateEnclosure';
 import { FeedCheckPanel } from '../FeedCheckPanel';
@@ -101,6 +104,11 @@ export function Editor() {
     feedTitle: string | null;
     feedImage: string | null;
   }>({ loading: false, error: null, feedTitle: null, feedImage: null });
+  // Beta: the same for a feed that Podcast Index does not have. It keeps the URL
+  // that it is about, so an edited URL never shows the result of the last one.
+  const [publisherFind, setPublisherFind] = useState<{ feedUrl: string; find: PublisherFind } | null>(null);
+  // The publisher URL that was typed here, and did not come with the feed.
+  const typedPublisherUrl = useRef<string | null>(null);
 
   // Nostr naddr resolution state (per-track index)
   const [resolvingNaddr, setResolvingNaddr] = useState<Record<number, boolean>>({});
@@ -139,6 +147,22 @@ export function Editor() {
     }
   }, [dispatch]);
 
+  // Beta: goes on when Podcast Index does not have the feed (publisherFind.ts).
+  // It fills in the GUID only for a URL that was typed here. To open a feed and
+  // save it changes nothing: PublisherGuidPart offers a GUID that is missing or
+  // different.
+  const findPublisher = useCallback(async (feedUrl: string, signal: AbortSignal) => {
+    const find = await findPublisherFeed(feedUrl, signal);
+    if (signal.aborted) return;
+    // One result for one typing: the same address can be looked up again later.
+    const typedHere = typedPublisherUrl.current === feedUrl;
+    typedPublisherUrl.current = null;
+    if (find.status === 'found' && typedHere) {
+      dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid: find.feed.feedGuid, onlyMissing: true } });
+    }
+    setPublisherFind({ feedUrl, find });
+  }, [dispatch]);
+
   // Debounce publisher URL lookup
   useEffect(() => {
     const url = album.publisher?.feedUrl;
@@ -149,14 +173,21 @@ export function Editor() {
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      lookupPublisher(url, controller.signal);
+      if (!showBeta) lookupPublisher(url, controller.signal);
+      else if (WEB_URL_RE.test(url)) findPublisher(url, controller.signal);
     }, 500);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [album.publisher?.feedUrl, lookupPublisher]);
+  }, [album.publisher?.feedUrl, lookupPublisher, findPublisher, showBeta]);
+
+  const publisherUrl = album.publisher?.feedUrl || '';
+  const shownPublisherFind: PublisherFind | undefined =
+    publisherFind?.feedUrl === publisherUrl
+      ? publisherFind.find
+      : WEB_URL_RE.test(publisherUrl) ? { status: 'loading' } : undefined;
 
   // Submit feed to Podcast Index
   const handleSubmitToPI = async () => {
@@ -211,6 +242,29 @@ export function Editor() {
       setPiSubmitting(false);
     }
   };
+
+  const submitToPi = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      <button
+        className="btn btn-secondary"
+        onClick={handleSubmitToPI}
+        disabled={piSubmitting || !!publisherFeedUrlError}
+        style={{ fontSize: '12px', padding: '6px 12px' }}
+      >
+        {piSubmitting
+          ? 'Submitting...'
+          : piBypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
+      </button>
+      {piSubmitResult && (
+        <span style={{
+          color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
+          fontSize: '12px'
+        }}>
+          {piSubmitResult.success ? '✓' : '⚠'} {piSubmitResult.message}
+        </span>
+      )}
+    </div>
+  );
 
   // Determine if this is a video feed
   const isVideo = isVideoMedium(album.medium);
@@ -743,29 +797,28 @@ export function Editor() {
           {/* Publisher Section */}
           <Section id="section-publisher-feed" title="Publisher Feed (Advanced)" icon="&#127970;">
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px', fontSize: '14px' }}>
-              Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index).
+              {showBeta
+                ? "Add this release to a publisher catalog by entering the publisher's feed URL. MSP looks in Podcast Index first. If the feed is not there, MSP reads the GUID from the feed, or you type it."
+                : "Add this release to a publisher catalog by entering the publisher's feed URL (must be in Podcast Index)."}
             </p>
             <div className="form-group">
               <FieldLabel htmlFor="album-publisherUrl" info={FIELD_INFO.publisherUrl}>Publisher Feed URL</FieldLabel>
               <input
                 id="album-publisherUrl"
                 aria-invalid={!!publisherFeedUrlError}
-                aria-describedby="album-publisherUrl-status"
+                aria-describedby={showBeta ? 'album-publisherUrl-status album-publisherFind-status' : 'album-publisherUrl-status'}
                 type="url"
                 className="form-input"
                 placeholder="https://example.com/publisher-feed.xml"
                 value={album.publisher?.feedUrl || ''}
                 onChange={e => {
+                  const feedUrl = normalizeFeedUrl(e.target.value);
+                  typedPublisherUrl.current = feedUrl;
                   setPiBypassVerify(false);
                   setPiSubmitResult(null);
                   dispatch({
                     type: 'UPDATE_ALBUM',
-                    payload: {
-                      publisher: {
-                        feedGuid: '',
-                        feedUrl: normalizeFeedUrl(e.target.value)
-                      }
-                    }
+                    payload: { publisher: { feedGuid: '', feedUrl } }
                   });
                 }}
                 style={publisherFeedUrlError ? { borderColor: 'var(--error, #ef4444)' } : undefined}
@@ -776,41 +829,20 @@ export function Editor() {
                     ⚠ {publisherFeedUrlError}
                   </p>
                 )}
-                {publisherLookup.loading && (
+                {!showBeta && publisherLookup.loading && (
                   <p style={{ color: 'inherit', marginTop: '8px', fontSize: '12px' }}>
                     Looking up feed in Podcast Index...
                   </p>
                 )}
-                {publisherLookup.error && (
+                {!showBeta && publisherLookup.error && (
                   <div style={{ marginTop: '8px' }}>
                     <p style={{ color: 'var(--warning-color, #f59e0b)', fontSize: '12px', marginBottom: '8px' }}>
                       ⚠ {publisherLookup.error}
                     </p>
-                    {publisherLookup.error === PUBLISHER_NOT_FOUND && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <button
-                          className="btn btn-secondary"
-                          onClick={handleSubmitToPI}
-                          disabled={piSubmitting || !!publisherFeedUrlError}
-                          style={{ fontSize: '12px', padding: '6px 12px' }}
-                        >
-                          {piSubmitting
-                            ? 'Submitting...'
-                            : piBypassVerify ? 'Submit anyway' : 'Submit to Podcast Index'}
-                        </button>
-                        {piSubmitResult && (
-                          <span style={{
-                            color: piSubmitResult.success ? 'var(--success-color, #22c55e)' : 'var(--danger-color, #ef4444)',
-                            fontSize: '12px'
-                          }}>
-                            {piSubmitResult.success ? '✓' : '⚠'} {piSubmitResult.message}
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    {publisherLookup.error === PUBLISHER_NOT_FOUND && submitToPi}
                   </div>
                 )}
-                {album.publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
+                {!showBeta && album.publisher?.feedGuid && !publisherLookup.loading && !publisherLookup.error && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
                     {publisherLookup.feedImage && (
                       <img
@@ -825,6 +857,20 @@ export function Editor() {
                   </div>
                 )}
               </LiveStatus>
+              {showBeta && isUsableParty(album.publisher) && (
+                <PublisherGuidPart
+                  key={urlKey(publisherUrl)}
+                  party={album.publisher}
+                  find={shownPublisherFind}
+                  statusId="album-publisherFind-status"
+                  onGuid={feedGuid => album.publisher && dispatch({
+                    type: 'UPDATE_ALBUM',
+                    payload: { publisher: { ...album.publisher, feedGuid } }
+                  })}
+                >
+                  <div style={{ marginTop: '8px' }}>{submitToPi}</div>
+                </PublisherGuidPart>
+              )}
             </div>
             {/* Beta (podcast-namespace PR #793): the role of the publisher, and
                 further publishers. Shown with Show Beta Features on, or when the
@@ -847,6 +893,7 @@ export function Editor() {
                 parties={album.additionalPublishers ?? []}
                 canAdd={showBeta}
                 showRoles={showBeta}
+                handGuid={showBeta}
                 onChange={parties => dispatch({
                   type: 'UPDATE_ALBUM',
                   payload: { additionalPublishers: parties.length > 0 ? parties : undefined }
@@ -866,7 +913,7 @@ export function Editor() {
                     payload: { publisher: chosen, additionalPublishers: rest.length > 0 ? rest : undefined }
                   });
                 }}
-                onGuidFound={(feedUrl, feedGuid) => dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid } })}
+                onGuidFound={(feedUrl, feedGuid) => dispatch({ type: 'SET_PUBLISHER_GUID', payload: { feedUrl, feedGuid, onlyMissing: showBeta } })}
               />
             )}
           </Section>
