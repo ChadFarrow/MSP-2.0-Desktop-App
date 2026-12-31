@@ -16,6 +16,7 @@ import { resolveMediaSize, hhmmssToSeconds } from './utils/audioUtils';
 import { tracksToMeasure } from './utils/enclosureSize';
 import { LINK_CHECK_CONCURRENCY } from './utils/linkCheck';
 import { describeImportError, inspectFeedXml } from './utils/feedInspect';
+import { forOpenFeed } from './utils/forOpenFeed';
 import { NostrLoginButton } from './components/NostrLoginButton';
 import { ImportModal } from './components/modals/ImportModal';
 import { SaveModal } from './components/modals/SaveModal';
@@ -103,6 +104,10 @@ function AppContent() {
     setPiGuid(currentFeedGuid);
     setPiFeedId(cachedPiFeedId(currentFeedGuid));
   }
+
+  // The Save modal's answer can come after another feed was opened.
+  const [podcastIndexIds] = useState(() => forOpenFeed<number>(setPiFeedId));
+  useEffect(() => podcastIndexIds.opened(currentFeedGuid), [podcastIndexIds, currentFeedGuid]);
 
   useEffect(() => {
     const guid = currentFeedGuid?.trim();
@@ -567,7 +572,7 @@ function AppContent() {
           isDirty={state.isDirty}
           isLoggedIn={nostrState.isLoggedIn}
           onImport={handleImport}
-          onPodcastIndexId={setPiFeedId}
+          onPodcastIndexId={podcastIndexIds.answer}
           onPodcastIndexPending={() => setPiWatch(n => n + 1)}
         />
       )}
