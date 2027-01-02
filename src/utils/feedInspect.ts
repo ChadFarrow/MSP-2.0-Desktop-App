@@ -244,7 +244,7 @@ function inspectRecipients(channel: XmlNode, items: unknown[], add: Add) {
     add('outdated', 'legacy-msp-node', 'value', 'The MSP support split pointed at the old MSP 1.0 node. MSP moved it to the MSP 2.0 Lightning address with the same split.');
   }
   if (oldAddress) {
-    add('outdated', 'old-msp-address', 'value', `The MSP support split pointed at an address of GetAlby, which has stopped. MSP moved it to ${MSP_SUPPORT_RECIPIENT.address} with the same split.`);
+    add('outdated', 'old-msp-address', 'value', `The MSP support split pointed at MSP's old address at GetAlby. MSP moved it to ${MSP_SUPPORT_RECIPIENT.address} with the same split.`);
   }
   if (wrongType > 0) {
     add('outdated', 'recipient-type', 'value',

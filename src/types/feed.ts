@@ -523,8 +523,8 @@ export const DEFAULT_SUGGESTED_AMOUNT = '0.00000001';
 // generator writes the default above in its place; any other amount stays as it is.
 export const LEGACY_SUGGESTED_AMOUNT = '0.000033333';
 
-// Where MSP 2.0 was paid until 2027-01-02, at GetAlby, which then stopped: a split there
-// pays nobody. So each way into the editor moves it to the address of today, with the
+// Where MSP 2.0 was paid until 2027-01-02, at GetAlby. It went down on 2027-01-01 ("temporarily
+// unavailable"), and MSP left it. So each way into the editor moves it to the address of today, with the
 // same split (parseRecipient, storage.ts, nostrMusicConverter.ts). The first address was
 // MSP's alone. The second one was also Chad's own: there the name must say MSP 2.0.
 // `unknown`: a stored draft can hold anything.
