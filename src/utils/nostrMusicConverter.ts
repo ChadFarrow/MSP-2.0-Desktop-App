@@ -1,6 +1,6 @@
 import type { Album, Track, ValueRecipient, ValueBlock, Person, PersonGroup } from '../types/feed';
 import type { NostrMusicTrackInfo, NostrMusicAlbumGroup, NostrZapSplit, NostrEvent } from '../types/nostr';
-import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT } from '../types/feed';
+import { COMMUNITY_SUPPORT_RECIPIENTS, createEmptyAlbum, createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT, isOldMspSupport, MSP_SUPPORT_RECIPIENT } from '../types/feed';
 import { fetchNostrProfile } from './nostrSync';
 import { areValueBlocksStrictEqual } from './comparison';
 import { parseReleasedDate } from './dateUtils';
@@ -290,7 +290,8 @@ export function parseNostrMusicEvent(event: NostrEvent): NostrMusicTrackInfo | n
     .map(t => {
       const noRelay = t.length === 3 && isLightningAddress(t[1]);
       return {
-        pubkey: t[1] || '',
+        // A tag has no name, so only the old address that was MSP's alone moves to the address of today.
+        pubkey: isOldMspSupport('', t[1]) ? MSP_SUPPORT_RECIPIENT.address : t[1] || '',
         relay: (!noRelay && t[2]) || undefined,
         splitPercentage: parseInt(noRelay ? t[2] : t[3]) || 0
       };

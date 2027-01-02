@@ -779,7 +779,7 @@ describe('legacy MSP 1.0 recipient migration on import', () => {
     const r = parseRssFeed(xml).value.recipients[0];
 
     expect(r.name).toBe('MSP 2.0');
-    expect(r.address).toBe('musicsideproject@getalby.com');
+    expect(r.address).toBe('chadf@musicsideproject.com');
     expect(r.type).toBe('lnaddress');
   });
 
@@ -796,7 +796,28 @@ describe('legacy MSP 1.0 recipient migration on import', () => {
       `<podcast:valueRecipient name="Whatever" type="node" address="${LEGACY_MSP_PUBKEY.toUpperCase()}" split="1"/>`
     );
 
-    expect(parseRssFeed(xml).value.recipients[0].address).toBe('musicsideproject@getalby.com');
+    expect(parseRssFeed(xml).value.recipients[0].address).toBe('chadf@musicsideproject.com');
+  });
+
+  // GetAlby stopped on 2027-01-01, so a split at one of its addresses pays nobody.
+  it.each([
+    ['MSP 2.0', 'musicsideproject@getalby.com'],
+    ['MSP 2.0', 'MusicSideProject@getalby.com '],
+    ['My own word for it', 'musicsideproject@getalby.com'],
+    ['MSP 2.0', 'chadf@getalby.com'],
+  ])('moves the old MSP split "%s" at %s, and leaves the details of the old address behind', (name, address) => {
+    const line = `<podcast:valueRecipient name="${name}" type="lnaddress" address="${address}" split="5" fee="true" customKey="lnurl_callback" customValue="https://getalby.com/lnurlp/x/callback"/>`;
+    const feed = parseRssFeed(buildRss(line, line));
+
+    for (const r of [feed.value.recipients[0], feed.tracks[0].value?.recipients[0]]) {
+      expect(r).toEqual({ name: 'MSP 2.0', address: 'chadf@musicsideproject.com', split: 5, type: 'lnaddress', fee: true });
+    }
+  });
+
+  it('leaves chadf@getalby.com under another name: there it is a payee of the feed', () => {
+    const xml = buildRss('<podcast:valueRecipient name="ChadF" type="lnaddress" address="chadf@getalby.com" split="11" customKey="k" customValue="v"/>');
+
+    expect(parseRssFeed(xml).value.recipients[0]).toEqual({ name: 'ChadF', address: 'chadf@getalby.com', split: 11, type: 'lnaddress', customKey: 'k', customValue: 'v' });
   });
 
   it('leaves an unrelated node recipient untouched', () => {
@@ -820,7 +841,7 @@ describe('legacy MSP 1.0 recipient migration on import', () => {
 
     const trackRecipient = parseRssFeed(xml).tracks[0].value?.recipients[0];
 
-    expect(trackRecipient?.address).toBe('musicsideproject@getalby.com');
+    expect(trackRecipient?.address).toBe('chadf@musicsideproject.com');
     expect(trackRecipient?.type).toBe('lnaddress');
   });
 });
