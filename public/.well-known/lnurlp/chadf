@@ -1,0 +1,1 @@
+{"status": "OK", "tag": "payRequest", "callback": "https://ln.candr.space/pay/msp", "minSendable": 1000, "maxSendable": 1000000000, "metadata": "[[\"text/identifier\", \"chadf@musicsideproject.com\"], [\"text/plain\", \"Sats for Music Side Project\"]]", "commentAllowed": 255, "allowsNostr": true, "nostrPubkey": "51c71385b36bd594803336689bff8575a0d88ae3f11e21d9ea3edcbed4768ba4"}

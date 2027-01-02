@@ -1,6 +1,6 @@
 // Centralized localStorage utilities for MSP 2.0
-import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, Track } from '../types/feed';
-import { migratePersonGroup } from '../types/feed';
+import type { Album, Person, PersonGroup, PersonRole, PublisherFeed, FeedType, Track, ValueRecipient } from '../types/feed';
+import { isOldMspSupport, migratePersonGroup, MSP_SUPPORT_RECIPIENT } from '../types/feed';
 import { migrateStoredAlternateEnclosures, migrateStoredLocations } from './xmlParser';
 import { parseKnownFeeds, type KnownFeed } from './knownFeeds';
 import type { NostrUser } from '../types/nostr';
@@ -87,15 +87,30 @@ function migratePerson(person: OldPerson): Person {
 const migratePersons = (persons: unknown): Person[] =>
   Array.isArray(persons) ? persons.filter(isRecord).map(person => migratePerson(person as OldPerson)) : [];
 
+// A draft can hold the MSP split at an address that pays nobody now (isOldMspSupport).
+function migrateSupportSplit(feed: { value?: unknown }): void {
+  const recipients = isRecord(feed.value) && (feed.value as { recipients?: unknown }).recipients;
+  if (!Array.isArray(recipients)) return;
+  recipients.forEach((r, i) => {
+    if (!isRecord(r)) return;
+    const { name, address, split, fee } = r as ValueRecipient;
+    if (isOldMspSupport(name, address)) {
+      recipients[i] = { ...MSP_SUPPORT_RECIPIENT, split, type: 'lnaddress', ...(fee ? { fee } : {}) };
+    }
+  });
+}
+
 function migrateAlbum(album: Album & { persons?: unknown; tracks?: Array<{ persons?: unknown }> }): Album {
   // Migrate album-level persons
   album.persons = migratePersons(album.persons);
+  migrateSupportSplit(album);
   // Migrate track-level persons and alternate versions. A track list that is not
   // a list reads as empty (the editor maps it), and a track that is not an
   // object is skipped, as a damaged person is.
   album.tracks = Array.isArray(album.tracks)
     ? album.tracks.filter(isRecord).map(track => {
       track.persons = migratePersons(track.persons);
+      migrateSupportSplit(track as Track);
       return migrateStoredAlternateEnclosures(track as Track, album.op3);
     })
     : [];
@@ -179,6 +194,7 @@ export const publisherStorage = {
     const feed = getDraft<PublisherFeed>(STORAGE_KEYS.PUBLISHER_DATA);
     if (!feed) return null;
     feed.persons = migratePersons(feed.persons);
+    migrateSupportSplit(feed);
     return migrateStoredLocations(feed);
   },
   save: (feed: PublisherFeed): boolean => setItem(STORAGE_KEYS.PUBLISHER_DATA, feed),

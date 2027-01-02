@@ -29,7 +29,9 @@ exports[`round trip: doerfelverse-music-no-longer-afraid-single.xml > keeps, cha
 {
   "added": [],
   "changed": [
+    "rss/channel/item/podcast:value/podcast:valueRecipient@address (1 of 5): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/item/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 5): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
   ],
   "importedAs": "album",
@@ -169,6 +171,7 @@ exports[`round trip: headstarts-publisher-james-goulding.xml > keeps, changes an
 {
   "added": [],
   "changed": [
+    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 4): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
   ],
   "importedAs": "publisher",
@@ -258,7 +261,9 @@ exports[`round trip: musicsideproject-music-b-sides-the-sch3m3s.xml > keeps, cha
 {
   "added": [],
   "changed": [
+    "rss/channel/item/podcast:value/podcast:valueRecipient@address (7 of 35): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/item/podcast:value@suggested (7 of 7): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 5): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
   ],
   "importedAs": "album",
@@ -314,7 +319,9 @@ exports[`round trip: phafe-music-the-singles.xml > keeps, changes and drops what
 {
   "added": [],
   "changed": [
+    "rss/channel/item/podcast:value/podcast:valueRecipient@address (2 of 8): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/item/podcast:value@suggested (2 of 2): "0.000033333" → "0.00000001"",
+    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 4): "chadf@getalby.com" → "chadf@musicsideproject.com"",
     "rss/channel/podcast:value@suggested (1 of 1): "0.000033333" → "0.00000001"",
   ],
   "importedAs": "album",
@@ -330,12 +337,12 @@ exports[`round trip: podhome-podcast-satellite-skirmish.xml > keeps, changes and
     "rss/channel/item/podcast:season: 0 → 1",
   ],
   "changed": [
-    "rss/channel/item/podcast:value/podcast:valueRecipient@address (1 of 10): "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc35…" → "musicsideproject@getalby.com"",
+    "rss/channel/item/podcast:value/podcast:valueRecipient@address (1 of 10): "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc35…" → "chadf@musicsideproject.com"",
     "rss/channel/item/podcast:value/podcast:valueRecipient@name (1 of 10): "StevenB" → "MSP 2.0"",
     "rss/channel/item/podcast:value/podcast:valueRecipient@type (1 of 10): "node" → "lnaddress"",
     "rss/channel/item/podcast:value@method (1 of 1): "keysend" → "lnaddress"",
     "rss/channel/item/pubDate (1 of 1): "Thu, 18 Jul 2024 07:17:02 +0000" → "Thu, 18 Jul 2024 07:17:02 GMT"",
-    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 19): "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc35…" → "musicsideproject@getalby.com"",
+    "rss/channel/podcast:value/podcast:valueRecipient@address (1 of 19): "035ad2c954e264004986da2d9499e1732e5175e1dcef2453c921c6cdcc35…" → "chadf@musicsideproject.com"",
     "rss/channel/podcast:value/podcast:valueRecipient@name (1 of 19): "StevenB" → "MSP 2.0"",
     "rss/channel/podcast:value/podcast:valueRecipient@type (1 of 19): "node" → "lnaddress"",
     "rss/channel/podcast:value@method (1 of 1): "keysend" → "lnaddress"",

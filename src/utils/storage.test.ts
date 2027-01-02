@@ -75,6 +75,37 @@ describe('knownFeedsStorage', () => {
 
 // A draft saved before 2026-12 holds MSP's old hyphen groups. The next load
 // gives them their taxonomy names, so the next save writes those.
+describe('the MSP split of a stored draft', () => {
+  const old = { name: 'MSP 2.0', address: 'musicsideproject@getalby.com', split: 1, type: 'lnaddress' as const };
+  const artist = { name: 'Artist', address: 'artist@example.com', split: 99, type: 'lnaddress' as const };
+  const value = () => ({ ...createEmptyAlbum().value, recipients: [artist, old] });
+  const moved = [artist, { ...old, address: 'chadf@musicsideproject.com' }];
+
+  it('moves to the address of today, in the album and in a track', () => {
+    stubLocalStorage();
+    albumStorage.save({ ...createEmptyAlbum(), value: value(), tracks: [{ ...createEmptyTrack(1), value: value() }] });
+    const album = albumStorage.load()!;
+    expect(album.value.recipients).toEqual(moved);
+    expect(album.tracks[0].value?.recipients).toEqual(moved);
+  });
+
+  it('moves to the address of today in a publisher feed', () => {
+    stubLocalStorage();
+    publisherStorage.save({ ...createEmptyPublisherFeed(), value: value() });
+    expect(publisherStorage.load()!.value.recipients).toEqual(moved);
+  });
+
+  it('a damaged list of payees does not stop the load', () => {
+    const data = stubLocalStorage();
+    for (const recipients of [null, 'x', [null, 7, { name: 5, address: 6 }]]) {
+      data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify({ ...createEmptyAlbum(), value: { recipients } }));
+      expect(albumStorage.load()!.value.recipients).toEqual(recipients);
+    }
+    data.set(STORAGE_KEYS.ALBUM_DATA, JSON.stringify({ ...createEmptyAlbum(), value: null }));
+    expect(albumStorage.load()!.value).toBeNull();
+  });
+});
+
 describe('person groups of a stored draft', () => {
   const oldPerson = (group: string, role: string) => ({ name: 'P', href: '', img: '', npub: '', roles: [{ group, role }] });
 
