@@ -799,7 +799,7 @@ describe('legacy MSP 1.0 recipient migration on import', () => {
     expect(parseRssFeed(xml).value.recipients[0].address).toBe('chadf@musicsideproject.com');
   });
 
-  // GetAlby stopped on 2027-01-01, so a split at one of its addresses pays nobody.
+  // MSP left GetAlby on 2027-01-02, after it went down.
   it.each([
     ['MSP 2.0', 'musicsideproject@getalby.com'],
     ['MSP 2.0', 'MusicSideProject@getalby.com '],

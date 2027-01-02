@@ -115,7 +115,7 @@ It does the same with almost every other tag that it does not know.
 - Version 2 (2026-12-20)
   - New tag `<podcast:location>`: where you are based or where you made the music, and a place the music is about. It can hold the point on the map and the country.
   - Changes after that, with no new number:
-    - 2027-01-02: The share for MSP in `<podcast:value>` goes to chadf@musicsideproject.com. The old address at GetAlby stopped; a feed that still has it gets the new one, with the same share, the next time MSP saves it.
+    - 2027-01-02: The share for MSP in `<podcast:value>` goes to chadf@musicsideproject.com. A feed that still has MSP's old address at GetAlby gets the new one, with the same share, the next time MSP saves it.
     - 2026-12-28: The payment that `<podcast:value>` suggests to a listener is 1 sat, the lowest amount, not about 3,333 sats. A feed that still suggests the old amount gets 1 sat the next time MSP saves it.
     - 2026-12-20: A feed from another tool with extra tags stays readable in strict apps: `<rss>` names the source of each kind of tag.
     - 2026-12-20: A payee that comes from a Nostr Music album keeps their Lightning address in `<podcast:value>`.
