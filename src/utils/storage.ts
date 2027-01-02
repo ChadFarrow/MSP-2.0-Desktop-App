@@ -87,7 +87,7 @@ function migratePerson(person: OldPerson): Person {
 const migratePersons = (persons: unknown): Person[] =>
   Array.isArray(persons) ? persons.filter(isRecord).map(person => migratePerson(person as OldPerson)) : [];
 
-// A draft can hold the MSP split at an address that pays nobody now (isOldMspSupport).
+// A draft can hold the MSP split at one of its old addresses (isOldMspSupport).
 function migrateSupportSplit(feed: { value?: unknown }): void {
   const recipients = isRecord(feed.value) && (feed.value as { recipients?: unknown }).recipients;
   if (!Array.isArray(recipients)) return;

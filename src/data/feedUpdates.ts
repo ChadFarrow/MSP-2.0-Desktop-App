@@ -85,7 +85,7 @@ export const FEED_UPDATES: FeedUpdate[] = [
       { date: '2026-12-20', what: 'A payee that comes from a Nostr Music album keeps their Lightning address in <podcast:value>.' },
       { date: '2026-12-20', what: 'A feed from another tool with extra tags stays readable in strict apps: <rss> names the source of each kind of tag.' },
       { date: '2026-12-28', what: 'The payment that <podcast:value> suggests to a listener is 1 sat, the lowest amount, not about 3,333 sats. A feed that still suggests the old amount gets 1 sat the next time MSP saves it.' },
-      { date: '2027-01-02', what: 'The share for MSP in <podcast:value> goes to chadf@musicsideproject.com. The old address at GetAlby stopped; a feed that still has it gets the new one, with the same share, the next time MSP saves it.' },
+      { date: '2027-01-02', what: 'The share for MSP in <podcast:value> goes to chadf@musicsideproject.com. A feed that still has MSP\'s old address at GetAlby gets the new one, with the same share, the next time MSP saves it.' },
     ],
     target: 'field-location',
     actionLabel: 'Add a location',
