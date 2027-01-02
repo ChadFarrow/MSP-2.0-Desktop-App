@@ -76,6 +76,7 @@ export type IssueCode =
   | 'image-link-missing'
   | 'publisher-ref-shape'
   | 'legacy-msp-node'
+  | 'old-msp-address'
   | 'recipient-type'
   | 'split-not-integer'
   | 'enclosure-length-placeholder'

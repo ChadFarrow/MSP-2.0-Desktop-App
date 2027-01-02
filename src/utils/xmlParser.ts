@@ -1,7 +1,7 @@
 // MSP 2.0 - XML Parser for importing Demu RSS Feeds
 import { XMLParser } from 'fast-xml-parser';
 import type { Album, Track, Person, PersonGroup, ValueRecipient, ValueBlock, Funding, PublisherFeed, RemoteItem, PublisherReference, BaseChannelData, PodcastImage, PodcastLocation, AlternateEnclosure, AlternateEnclosureSource, ServiceBlock } from '../types/feed';
-import { createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
+import { createEmptyTrack, DEFAULT_SUGGESTED_AMOUNT, isOldMspSupport, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT, DEFAULT_TRANSCRIPT_TYPE, migratePersonGroup } from '../types/feed';
 import { fromParties, samePublisher } from './publisherParties';
 import { areValueBlocksStrictEqual, arePersonsEqual } from './comparison';
 import { detectAddressType } from './addressUtils';
@@ -606,25 +606,27 @@ function parseRecipient(node: unknown): ValueRecipient | null {
   // about Lightning nodes and wrote type="node" even for Lightning addresses.
   // An address containing "@" is always a Lightning address. This mirrors the
   // auto-detection the editor UI applies on manual edit (RecipientsList.tsx).
+  const name = getAttr(node, 'name') || '';
   const address = getAttr(node, 'address') || '';
   const split = parseInt(getAttr(node, 'split')) || 0;
+  const isFee = getAttr(node, 'fee').toLowerCase() === 'true';
 
-  // Migrate the legacy MSP 1.0 support node to the MSP 2.0 lnaddress identity,
-  // preserving the split so support payments keep flowing after import. Match
-  // on the pubkey (unique, unforgeable) — not the name, which a user may rename.
-  if (address.toLowerCase() === LEGACY_MSP_NODE_PUBKEY) {
+  // Migrate the legacy MSP 1.0 support node, and the addresses of MSP at GetAlby, to
+  // the MSP 2.0 lnaddress identity, preserving the split so support payments keep
+  // flowing after import. Match the node on the pubkey (unique, unforgeable) — not the
+  // name, which a user may rename. The custom key and value belong to the old address.
+  if (address.toLowerCase() === LEGACY_MSP_NODE_PUBKEY || isOldMspSupport(name, address)) {
     return {
       name: MSP_SUPPORT_RECIPIENT.name,
       address: MSP_SUPPORT_RECIPIENT.address,
       split,
-      type: 'lnaddress'
+      type: 'lnaddress',
+      ...(isFee ? { fee: true } : {})
     };
   }
 
-  const isFee = getAttr(node, 'fee').toLowerCase() === 'true';
-
   return {
-    name: getAttr(node, 'name') || '',
+    name,
     address,
     split,
     type: address ? detectAddressType(address) : 'node',

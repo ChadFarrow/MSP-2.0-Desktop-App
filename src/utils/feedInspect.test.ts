@@ -237,6 +237,13 @@ describe('inspectFeedXml', () => {
       expect(generateRssFeed(parseRssFeed(xml))).toContain(`address="${MSP_SUPPORT_RECIPIENT.address}" split="1" type="lnaddress"`);
     });
 
+    it('an MSP split at GetAlby moves to the address of today', () => {
+      const xml = edit('</podcast:value>\n    <item>',
+        '<podcast:valueRecipient name="MSP 2.0" address="musicsideproject@getalby.com" split="1" type="lnaddress"/></podcast:value>\n    <item>');
+      expect(codesOf(inspectFeedXml(xml))).toEqual(['old-msp-address']);
+      expect(generateRssFeed(parseRssFeed(xml))).toContain(`address="${MSP_SUPPORT_RECIPIENT.address}" split="1" type="lnaddress"`);
+    });
+
     it('a recipient type that contradicts the address is corrected', () => {
       // First occurrence: the channel block.
       const xml = edit('split="95" type="lnaddress"', 'split="95" type="node"');

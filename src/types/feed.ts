@@ -488,9 +488,9 @@ export const createEmptyRecipient = (): ValueRecipient => ({
   type: 'lnaddress'
 });
 
-// The MSP 2.0 support split that new feeds get: the musicsideproject sub-wallet
-// on Chad's node.
-export const MSP_SUPPORT_RECIPIENT = { name: 'MSP 2.0', address: 'musicsideproject@getalby.com' } as const;
+// The MSP 2.0 support split that new feeds get: Chad's own Lightning address, on his own
+// node. This site answers for it (public/.well-known/, mspAddress.test.ts).
+export const MSP_SUPPORT_RECIPIENT = { name: 'MSP 2.0', address: 'chadf@musicsideproject.com' } as const;
 
 // Support recipients (MSP 2.0 and Podcast Index)
 export const COMMUNITY_SUPPORT_RECIPIENTS = [
@@ -523,15 +523,20 @@ export const DEFAULT_SUGGESTED_AMOUNT = '0.00000001';
 // generator writes the default above in its place; any other amount stays as it is.
 export const LEGACY_SUGGESTED_AMOUNT = '0.000033333';
 
-// Feeds made before the switch to the sub-wallet pay MSP 2.0 at chadf@getalby.com.
-// Both addresses reach MSP, so that split stays as it is — but it must still count
-// as support, or the editor lists it as the artist's own split and offers to add a
-// second MSP split beside it.
-const PREVIOUS_MSP_SUPPORT_RECIPIENT = { name: 'MSP 2.0', address: 'chadf@getalby.com' };
+// Where MSP 2.0 was paid until 2027-01-02, at GetAlby, which then stopped: a split there
+// pays nobody. So each way into the editor moves it to the address of today, with the
+// same split (parseRecipient, storage.ts, nostrMusicConverter.ts). The first address was
+// MSP's alone. The second one was also Chad's own: there the name must say MSP 2.0.
+// `unknown`: a stored draft can hold anything.
+export const isOldMspSupport = (name: unknown, address: unknown): boolean => {
+  const old = typeof address === 'string' ? address.trim().toLowerCase() : '';
+  return old === 'musicsideproject@getalby.com' || (old === 'chadf@getalby.com' && name === MSP_SUPPORT_RECIPIENT.name);
+};
 
+// An old one counts too, or the editor would list it as the artist's own split and offer
+// to add a second MSP split beside it.
 export const isCommunitySupport = (r: ValueRecipient): boolean =>
-  [...COMMUNITY_SUPPORT_RECIPIENTS, PREVIOUS_MSP_SUPPORT_RECIPIENT]
-    .some(cs => cs.name === r.name && cs.address === r.address);
+  COMMUNITY_SUPPORT_RECIPIENTS.some(cs => cs.name === r.name && cs.address === r.address) || isOldMspSupport(r.name, r.address);
 
 export const hasUserRecipients = (recipients: ValueRecipient[]): boolean =>
   recipients.some(r => r.address && !isCommunitySupport(r));

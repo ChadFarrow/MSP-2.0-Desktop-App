@@ -24,7 +24,7 @@ import { createFeedXmlParser } from './xmlParser';
 import { detectAddressType } from './addressUtils';
 import { MIN_PLAUSIBLE_MEDIA_BYTES } from './audioUtils';
 import { samePublisher } from './publisherParties';
-import { LEGACY_MSP_NODE_PUBKEY } from '../types/feed';
+import { isOldMspSupport, LEGACY_MSP_NODE_PUBKEY, MSP_SUPPORT_RECIPIENT } from '../types/feed';
 import type { FeedIssue, IssueArea, IssueCode, IssueLevel } from './feedChecks';
 
 type XmlNode = Record<string, unknown>;
@@ -221,6 +221,7 @@ function inspectRecipients(channel: XmlNode, items: unknown[], add: Add) {
   items.forEach(item => collect(has(item, 'podcast:value') ? (item as XmlNode)['podcast:value'] : undefined));
 
   let legacyNode = false;
+  let oldAddress = false;
   let wrongType = 0;
   const fractional: string[] = [];
   for (const recipient of recipients) {
@@ -229,6 +230,7 @@ function inspectRecipients(channel: XmlNode, items: unknown[], add: Add) {
       legacyNode = true;
       continue;
     }
+    if (isOldMspSupport(attr(recipient, 'name'), address)) oldAddress = true;
     const type = attr(recipient, 'type');
     if (address && type && type !== detectAddressType(address)) wrongType++;
     const split = attr(recipient, 'split');
@@ -240,6 +242,9 @@ function inspectRecipients(channel: XmlNode, items: unknown[], add: Add) {
 
   if (legacyNode) {
     add('outdated', 'legacy-msp-node', 'value', 'The MSP support split pointed at the old MSP 1.0 node. MSP moved it to the MSP 2.0 Lightning address with the same split.');
+  }
+  if (oldAddress) {
+    add('outdated', 'old-msp-address', 'value', `The MSP support split pointed at an address of GetAlby, which has stopped. MSP moved it to ${MSP_SUPPORT_RECIPIENT.address} with the same split.`);
   }
   if (wrongType > 0) {
     add('outdated', 'recipient-type', 'value',

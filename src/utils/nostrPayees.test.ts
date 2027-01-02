@@ -92,6 +92,24 @@ describe('an album published to Nostr Music and imported again', () => {
   });
 });
 
+describe('a zap tag with an old MSP address', () => {
+  it('pays MSP at the address of today; chadf@getalby.com has no name there, so it stays a payee', async () => {
+    const album = await toAlbum([event('one', ['artist@example.com', '98'], ['musicsideproject@getalby.com', '1'], ['chadf@getalby.com', '1'])]);
+    expect(album.value.recipients).toEqual([
+      pays('artist@example.com', 'artist@example.com', 98), pays('MSP 2.0', 'chadf@musicsideproject.com', 1), pays('chadf@getalby.com', 'chadf@getalby.com', 1)
+    ]);
+  });
+});
+
+describe('an album with the old MSP address on one track and the new one on the next', () => {
+  it('has one MSP payee, and no track with a split of its own', async () => {
+    const artist = ['artist@example.com', '99'];
+    const album = await toAlbum([event('one', artist, ['musicsideproject@getalby.com', '1']), event('two', artist, ['chadf@musicsideproject.com', '1'])]);
+    expect(paid(album.value.recipients)).toEqual([['artist@example.com', 99], ['chadf@musicsideproject.com', 1]]);
+    expect(album.tracks.some(t => t.overrideValue)).toBe(false);
+  });
+});
+
 describe('a zap tag with a Nostr key', () => {
   it('pays the Lightning address of the profile', async () => {
     profiles[KEY] = { name: 'drummer', display_name: 'The Drummer', lud16: ' drummer@example.com ' };

@@ -83,15 +83,19 @@ describe('podcastImages data model', () => {
 });
 
 describe('MSP 2.0 support address', () => {
-  it('gives new feeds the musicsideproject sub-wallet address', () => {
+  it('gives new feeds the address on the own domain', () => {
     const msp = createSupportRecipients().find(r => r.name === 'MSP 2.0');
-    expect(msp?.address).toBe('musicsideproject@getalby.com');
+    expect(msp?.address).toBe('chadf@musicsideproject.com');
   });
 
-  it('still counts the chadf@getalby.com MSP split that older feeds carry', () => {
+  it.each(['musicsideproject@getalby.com', 'chadf@getalby.com'])('still counts the %s MSP split that older feeds carry', (address) => {
     // Otherwise the editor lists it as the artist's own split and offers to add a second MSP split.
-    const old: ValueRecipient = { name: 'MSP 2.0', address: 'chadf@getalby.com', split: 1, type: 'lnaddress' };
+    const old: ValueRecipient = { name: 'MSP 2.0', address, split: 1, type: 'lnaddress' };
     expect(isCommunitySupport(old)).toBe(true);
+  });
+
+  it('a payee of a damaged draft is no support split, and does not stop the editor', () => {
+    for (const damaged of [{ name: 5, address: 6 }, { name: 'MSP 2.0' }, {}]) expect(isCommunitySupport(damaged as never)).toBe(false);
   });
 
   it('does not count chadf@getalby.com under any other name', () => {

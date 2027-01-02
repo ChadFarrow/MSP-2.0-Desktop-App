@@ -83,6 +83,7 @@ You fill this in yourself, in the editor.
 
 Changes after that, with no new number:
 
+- 2 January 2027: The share for MSP in `<podcast:value>` goes to chadf@musicsideproject.com. The old address at GetAlby stopped; a feed that still has it gets the new one, with the same share, the next time MSP saves it.
 - 28 December 2026: The payment that `<podcast:value>` suggests to a listener is 1 sat, the lowest amount, not about 3,333 sats. A feed that still suggests the old amount gets 1 sat the next time MSP saves it.
 - 20 December 2026: A feed from another tool with extra tags stays readable in strict apps: `<rss>` names the source of each kind of tag.
 - 20 December 2026: A payee that comes from a Nostr Music album keeps their Lightning address in `<podcast:value>`.

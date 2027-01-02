@@ -15,7 +15,7 @@ Read before changing hosted feeds, Podcast Index or podping calls, domains or em
 - Match both domains in `isMspUrl` (`xmlParser.ts`), `isMspHosted` (`publisherControl.ts`), `isMspHostedUrl` (`api/_utils/feedReachability.ts`) and the CORS lists in `proxy-feed.ts` and `_utils/cors.ts`; the three helpers also match the `/api/hosted/` path (preview deploys). Never generate a `msp.podtards.com` URL.
 - GET `/api/hosted/{id}.xml` with `Host` (or `X-Forwarded-Host`) exactly `msp.podtards.com` returns a literal 301 to the canonical URL, so apps and PI move the subscription. It is in code because `vercel.json` redirects emit 308, which Apple/PI do not treat as a feed move.
 - `vercel.json` sends every other `msp.podtards.com` path (`/((?!api/).*)`) to the canonical domain (308). Keep it there with `api/` excluded: a dashboard domain redirect would also replace the feed 301.
-- Feeds paying the MSP 1.0 node (`LEGACY_MSP_NODE_PUBKEY`) migrate on import.
+- Feeds paying the MSP 1.0 node (`LEGACY_MSP_NODE_PUBKEY`) or MSP at GetAlby (`isOldMspSupport()`) migrate on import. A hosted feed keeps the old address until its artist saves it again.
 
 ## Hosted feeds (`api/hosted/`)
 - Blobs `feeds/{feedId}.xml` and `feeds/{feedId}.meta.json`. `feedId` is the `podcastGuid` and must be a UUID (`isValidFeedId`; admin skips the check). XML max 1 MB.
